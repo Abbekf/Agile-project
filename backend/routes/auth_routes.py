@@ -8,7 +8,6 @@ from flask_jwt_extended import (
 )
 from backend.config.db import db
 from backend.models.user import User
-from backend.utils.auth import get_user_role
 
 bcrypt = Bcrypt()
 auth_routes = Blueprint("auth_routes", __name__)
