@@ -2,3 +2,5 @@ flask
 gunicorn
 flask_sqlalchemy
 dotenv
+flask_bcrypt
+flask_jwt_extended
