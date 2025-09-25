@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jöra - Utmana dina vänner med todo-listor</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+        
+        body {
+            background-color: #f5f5f5;
+            color: #333;
+            line-height: 1.6;
+        }
+        
+        header {
+            background-color: #2c3e50;
+            color: white;
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .logo {
+            font-size: 1.8rem;
+            font-weight: bold;
+        }
+        
+        .menu-button {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1rem;
+            cursor: pointer;
+            padding: 0.5rem 1rem;
+        }
+        
+        .menu-button:hover {
+            background-color: rgba(255,255,255,0.1);
+            border-radius: 4px;
+        }
+        
+        .auth-buttons {
+            display: flex;
+            gap: 1rem;
+        }
+        
+        .auth-button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 4px;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 0.9rem;
+        }
+        
+        .auth-button:hover {
+            background-color: #2980b9;
+        }
+        
+        .content {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 3rem 2rem;
+        }
+        
+        .hero {
+            text-align: center;
+            margin-bottom: 3rem;
+        }
+        
+        .hero h1 {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+            color: #2c3e50;
+        }
+        
+        .hero p {
+            font-size: 1.2rem;
+            color: #7f8c8d;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        .about-section {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-top: 2rem;
+        }
+        
+        .about-section h2 {
+            color: #2c3e50;
+            margin-bottom: 1rem;
+        }
+        
+        .about-section p {
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <button class="menu-button">☰</button>
+        <div class="logo">Jöra</div>
+        <div class="auth-buttons">
+            <a href="#" class="auth-button">Skapa konto</a>
+            <a href="#" class="auth-button">Logga in</a>
+        </div>
+    </header>
+    
+    <main class="content">
+        <section class="hero">
+            <h1>Utmana dina vänner med Jöra</h1>
+            <p>Den roligaste sättet att hantera todo-listor tillsammans med dina vänner. Skapa utmaningar, samarbeta och få saker gjorda!</p>
+        </section>
+        
+        <section class="about-section">
+            <h2>Om oss</h2>
+            <p>Jöra är en innovativ plattform där du kan skapa delade todo-listor och utmana dina vänner att samarbeta för att uppnå gemensamma mål. Vår tjänst är speciellt utformad för den svenska marknaden.</p>
+            
+            <h2>Vad vi erbjuder</h2>
+            <p>Med Jöra kan du:</p>
+            <ul>
+                <li>Skapa delade todo-listor med vänner</li>
+                <li>Utmana varandra att slutföra uppgifter</li>
+                <li>Följa framsteg i realtid</li>
+                <li>Fira framgångar tillsammans</li>
+            </ul>
+            
+            <p>Vår vision är att göra produktivitet roligt och socialt. Oavsett om det gäller hemprojekt, träningsmål eller arbetsuppgifter - Jöra gör det enkelt att samarbeta och hålla varandra motiverade.</p>
+        </section>
+    </main>
+</body>
+</html>
