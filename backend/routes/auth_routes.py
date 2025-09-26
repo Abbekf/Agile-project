@@ -1,5 +1,6 @@
 from flask import Blueprint, request, jsonify
 from flask_bcrypt import Bcrypt
+import re
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
@@ -27,14 +28,26 @@ def register():
     email = data.get("email")
     password = data.get("password")
 
+        # kolla att fälten inte är tomma
     if not username or not email or not password:
-        return jsonify(error="Both username, email and password are required."), 400
+        return jsonify(error="Både användarnamn, e-post och lösenord krävs."), 400
 
+        # kontrollera lösenord (minst 8 tecken och minst en siffra)
+    if len(password) < 8 or not re.search(r"\d", password):
+        return jsonify(error="Lösenordet måste vara minst 8 tecken långt och innehålla minst en siffra."), 400
+
+        # kontrollera att e-post ser rimlig ut
+    email_pattern = r"^[\w\.-]+@[\w\.-]+\.\w+$"
+    if not re.match(email_pattern, email):
+        return jsonify(error="Ogiltig e-postadress."), 400
+
+    # kolla om användarnamn redan finns
     if User.query.filter_by(username=username).first():
-        return jsonify(error="Username already exists. Please choose another one."), 409
+        return jsonify(error="Användarnamnet finns redan. Välj ett annat."), 409
 
+    #  kolla om e-post redan används
     if User.query.filter_by(email=email).first():
-        return jsonify(error="You already have an account."), 409
+        return jsonify(error="Det finns redan ett konto med denna e-postadress."), 409
 
     hashed_pw = bcrypt.generate_password_hash(password).decode("utf-8")
     new_user = User(username=username, email=email, password=hashed_pw)
@@ -46,15 +59,19 @@ def register():
 @auth_routes.route("/login", methods=["POST"])
 def login():
     data = request.get_json()
-    username = data.get("username")
+    identifier = data.get("username")
     password = data.get("password")
 
-    if not username or not password:
-        return jsonify(error="Both username and password are required."), 400
+    if not identifier or not password:
+        return jsonify(error="Både användarnamn/e-post och lösenord krävs."), 400
 
-    user = User.query.filter_by(username=username).first()
+    # försök hitta användaren via username ELLER email
+    user = User.query.filter(
+        (User.username == identifier) | (User.email == identifier)
+    ).first()
+
     if not user or not bcrypt.check_password_hash(user.password, password):
-        return jsonify(error="Incorrect username or password."), 401
+        return jsonify(error="Fel användarnamn/e-post eller lösenord."), 401
 
     access_token, refresh_token = generate_jwt_tokens(user)
 
