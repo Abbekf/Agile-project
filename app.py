@@ -29,12 +29,10 @@ def create_app():
 
     # Registrera routes
     app.register_blueprint(auth_routes, url_prefix='/api/auth')
-
     @app.route('/')
-    def hello_world():
-        return '<h1>Hello, World!</h1>'
-
-    return app
+    def landing_page():
+        return '<h1>HEJ Vårt Agila Projekt!</h1><p>API:et körs</p>'
+    return app  
 
 # Detta är WSGI-applikationen som Gunicorn använder
 app = create_app()
