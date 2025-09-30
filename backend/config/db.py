@@ -1,19 +1,16 @@
 import os
 from flask import g
 from flask_sqlalchemy import SQLAlchemy
-from dotenv import load_dotenv
-
-load_dotenv()
 
 db = SQLAlchemy()
 
 def get_database_uri():
     database_url = os.getenv("DATABASE_URL")
-    if database_url:
-        if database_url.startswith("postgres://"):
-            database_url = database_url.replace("postgres://", "postgresql://", 1)
-        return database_url
-    return f"sqlite:///{os.getenv('SQLITE_DB_PATH', 'instance/app.db')}"
+    if not database_url:
+        raise ValueError("DATABASE_URL är inte satt i miljön på Render.")
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql://", 1)
+    return database_url
 
 def init_db(app):
     app.config["SQLALCHEMY_DATABASE_URI"] = get_database_uri()
