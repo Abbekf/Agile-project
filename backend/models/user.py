@@ -8,6 +8,8 @@ class User(db.Model):
     email = db.Column(db.String(150), unique=True, index=True, nullable=False)
     password = db.Column(db.String(200), nullable=False)
 
+    challenge = db.relationship('Challenge', back_populates='user', uselist=False)
+
 
     def to_dict(self):
         return {
