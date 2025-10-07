@@ -41,7 +41,7 @@ def _serialize_challenge(c: Challenge) -> dict:
     }
 
 @challenge_routes.post("/challenges")
-@jwt_required()
+@jwt_required(locations=["cookies"])
 def create_challenge():
     """
     Body JSON:
@@ -98,7 +98,7 @@ def create_challenge():
     }), 201
 
 @challenge_routes.get("/challenges")
-@jwt_required()
+@jwt_required(locations=["cookies"])
 def list_my_challenges():
     """Return challenges created by current user (host)."""
     user_id = int(get_jwt_identity())
@@ -111,7 +111,7 @@ def list_my_challenges():
 
 
 @challenge_routes.patch("/challenges/<int:challenge_id>/complete")
-@jwt_required()
+@jwt_required(locations=["cookies"])
 def complete_challenge(challenge_id: int):
     """
     Mark a challenge as completed by its host.
@@ -146,7 +146,7 @@ def complete_challenge(challenge_id: int):
 
 
 @challenge_routes.get("/challenges/<int:challenge_id>")
-@jwt_required()
+@jwt_required(locations=["cookies"])
 def get_challenge(challenge_id: int):
     user_id = int(get_jwt_identity())
     ch = Challenge.query.get(challenge_id)

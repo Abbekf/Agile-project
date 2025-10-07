@@ -5,7 +5,10 @@ from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
     jwt_required,
-    get_jwt_identity
+    get_jwt_identity,
+    set_access_cookies,
+    set_refresh_cookies,
+    unset_jwt_cookies,
 )
 from backend.config.db import db
 from backend.models.user import User
@@ -75,12 +78,15 @@ def login():
 
     access_token, refresh_token = generate_jwt_tokens(user)
 
-    return jsonify(
+    resp = jsonify(
         message="Login successful",
-        access_token=access_token,
-        refresh_token=refresh_token,
+        access_token=access_token,       # valfritt att skicka tillbaka i JSON
+        refresh_token=refresh_token,     # valfritt
         user=user.to_dict()
-    ), 200
+    )
+    set_access_cookies(resp, access_token)
+    set_refresh_cookies(resp, refresh_token)
+    return resp, 200
 
 
 # Endpoint för att hämta ny access token via refresh token
