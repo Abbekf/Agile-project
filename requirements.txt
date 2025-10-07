@@ -1,2 +1,8 @@
 flask
 gunicorn
+flask_sqlalchemy
+dotenv
+flask_bcrypt
+flask_jwt_extended
+flask_cors
+psycopg2-binary>=2.9.7
