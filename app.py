@@ -7,6 +7,8 @@ from datetime import timedelta
 from backend.routes.auth_routes import auth_routes
 from backend.config.db import init_db
 
+from backend.routes.challenge_routes import challenge_routes
+
 # Ladda miljövariabler från .env
 load_dotenv()
 
@@ -29,6 +31,7 @@ def create_app():
 
     # Registrera routes
     app.register_blueprint(auth_routes, url_prefix='/api/auth')
+    app.register_blueprint(challenge_routes, url_prefix="/api")
     @app.route('/')
     def landing_page():
         return '<h1>HEJ Vårt Agila Projekt!</h1><p>API:et körs</p>'
