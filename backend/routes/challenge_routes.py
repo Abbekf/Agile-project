@@ -1,108 +1,106 @@
-# backend/routes/challenge_routes.py
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from backend.config.db import db
-from backend.models.challenge import Challenge, ChallengeInvite
+from backend.models.challenge import Challenge
 from datetime import datetime, timezone
+import random
 
 challenge_routes = Blueprint("challenge_routes", __name__)
 
+# Helper function to safely parse ISO strings (optional)
 def _parse_iso_utc(s: str | None):
-    """
-    Parse ISO datetime string to aware UTC datetime.
-    Accepts '...Z' and naive inputs (assumes UTC).
-    Returns None if input is empty/invalid.
-    """
     if not s:
         return None
     try:
-        if s.endswith("Z"):
-            s = s[:-1] + "+00:00"
-        dt = datetime.fromisoformat(s)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc)
+        return datetime.fromisoformat(s.replace("Z", "+00:00"))
     except Exception:
         return None
 
-def _serialize_challenge(c: Challenge) -> dict:
-    """Serialize Challenge to safe JSON."""
+# Serialize challenge for JSON responses
+def _serialize_challenge(challenge: Challenge):
     return {
-        "id": c.id,
-        "title": c.title,
-        "description": c.description,
-        "start_at": c.start_at.isoformat() if c.start_at else None,
-        "deadline_at": c.deadline_at.isoformat() if c.deadline_at else None,
-        "host_id": c.host_id,
-        "score": c.score,  # null until completion
-        "created_at": c.created_at.isoformat() if c.created_at else None,
-        "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+        "id": challenge.id,
+        "title": challenge.title,
+        "todo": challenge.todo,
+        "host_id": challenge.host_id,
+        "start_date": challenge.start_date.isoformat() if challenge.start_date else None,
+        "duration": challenge.duration,
+        "span": challenge.span,
+        "score": challenge.score,
+        "status": challenge.status,
+        "completed_at": challenge.completed_at.isoformat() if challenge.completed_at else None,
+        "created_at": challenge.created_at.isoformat() if challenge.created_at else None,
     }
 
+# ------------------- ROUTES -------------------
+
+# Create a new challenge
 @challenge_routes.post("/challenges")
 @jwt_required()
 def create_challenge():
-    """
-    Body JSON:
-    {
-    "title": "Simma 500m",               # required
-    "description": "Swim 500m",          # optional
-    "start_at": "2025-10-07T10:00:00Z",  # optional (defaults to now)
-    "deadline_at": "2025-10-14T21:59:59Z", # optional
-    "invite_emails": ["a@b.com","c@d.com"] # optional
-    }
-    """
-    user_id = get_jwt_identity()
-    data = request.get_json(silent=True) or {}
+    user_id = int(get_jwt_identity())
+    data = request.get_json() or {}
 
-    title = (data.get("title") or "").strip()
-    if not title:
-        return jsonify({"error": "title is required"}), 400
-
-    description = (data.get("description") or "").strip() or None
-    start_at = _parse_iso_utc(data.get("start_at")) or datetime.now(timezone.utc)
-    deadline_at = _parse_iso_utc(data.get("deadline_at"))
-    invite_emails = data.get("invite_emails") or []
-
-    # Create challenge
-    challenge = Challenge(
-        title=title,
-        description=description,
-        start_at=start_at,
-        deadline_at=deadline_at,
+    new_challenge = Challenge(
+        title=data.get("title"),
+        todo=data.get("todo"),
+        start_date=_parse_iso_utc(data.get("start_date")),
+        duration=data.get("duration"),
+        span=data.get("span"),
         host_id=user_id,
+        created_at=datetime.now(timezone.utc),
+        status="active"
     )
-    db.session.add(challenge)
 
-    # Create invite rows (no email sent yet)
-    invite_tokens = []
-    for raw in invite_emails:
-        email = (raw or "").strip()
-        if not email:
-            continue
-        inv = ChallengeInvite(
-            challenge=challenge,
-            inviter_id=user_id,
-            invitee_email=email,
-            token=ChallengeInvite.new_token(),
-        )
-        db.session.add(inv)
-        invite_tokens.append({"email": email, "token": inv.token})
+    db.session.add(new_challenge)
+    db.session.commit()
 
+    return jsonify(_serialize_challenge(new_challenge)), 201
+
+
+# List all challenges for the logged-in user
+@challenge_routes.get("/challenges")
+@jwt_required()
+def list_challenges():
+    user_id = int(get_jwt_identity())
+    challenges = Challenge.query.filter_by(host_id=user_id).all()
+    return jsonify([_serialize_challenge(ch) for ch in challenges]), 200
+
+
+# Get a specific challenge by ID
+@challenge_routes.get("/challenges/<int:challenge_id>")
+@jwt_required()
+def get_challenge(challenge_id: int):
+    user_id = int(get_jwt_identity())
+    ch = db.session.get(Challenge, challenge_id)
+    if not ch:
+        return jsonify({"error": "Challenge not found"}), 404
+    if ch.host_id != user_id:
+        return jsonify({"error": "Forbidden"}), 403
+    return jsonify(_serialize_challenge(ch)), 200
+
+
+# Mark challenge as complete
+@challenge_routes.patch("/challenges/<int:challenge_id>/complete")
+@jwt_required()
+def complete_challenge(challenge_id: int):
+    user_id = int(get_jwt_identity())
+    ch = db.session.get(Challenge, challenge_id)
+
+    if not ch:
+        return jsonify({"error": "Challenge not found"}), 404
+    if ch.host_id != user_id:
+        return jsonify({"error": "Forbidden"}), 403
+    if ch.status == "completed":
+        return jsonify({"error": "Challenge already completed"}), 409
+
+    # Mark as completed
+    ch.status = "completed"
+    ch.score = random.randint(1, 50)
+    ch.completed_at = datetime.now(timezone.utc)
     db.session.commit()
 
     return jsonify({
-        "challenge": _serialize_challenge(challenge),
-        "invites": invite_tokens  # temporary: to verify flow before email
-    }), 201
-
-@challenge_routes.get("/challenges")
-@jwt_required()
-def list_my_challenges():
-    """Return challenges created by current user (host)."""
-    user_id = get_jwt_identity()
-    rows = (Challenge.query
-            .filter_by(host_id=user_id)
-            .order_by(Challenge.created_at.desc())
-            .all())
-    return jsonify([_serialize_challenge(c) for c in rows]), 200
+        "message": "Challenge marked as completed",
+        "challenge": _serialize_challenge(ch)
+    }), 200
