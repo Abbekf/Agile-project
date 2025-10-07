@@ -1,6 +1,9 @@
 from flask import Blueprint, request, jsonify
 from flask_bcrypt import Bcrypt
 import re
+from dotenv import load_dotenv  # läser .env-filen
+import os
+from itsdangerous import URLSafeTimedSerializer
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
@@ -96,3 +99,53 @@ def refresh():
 
     return jsonify(access_token=new_access_token), 200
 
+load_dotenv()
+SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+serializer = URLSafeTimedSerializer(SECRET_KEY)
+
+
+# 1️⃣ Glömt lösenord
+@auth_routes.route("/forgot-password", methods=["POST"])
+def forgot_password():
+    data = request.get_json()
+    email = data.get("email")
+
+    if not email:
+        return jsonify(error="E-post krävs"), 400
+
+    user = User.query.filter_by(email=email).first()
+    if not user:
+        # Returnera samma meddelande för säkerhet
+        return jsonify(message="Om kontot finns skickas en länk till e-post"), 200
+
+    # Skapa token
+    token = serializer.dumps(user.email, salt="password-reset-salt")
+
+    # Skapa reset-länk (lokalt test)
+    reset_link = f"http://localhost:5173/reset-password/{token}"
+    print(f"Reset-länk: {reset_link}")  # skriv ut i terminal
+
+    return jsonify(message="Reset-länk har skickats (kolla terminalen)"), 200
+
+# 2️⃣ Reset password
+@auth_routes.route("/reset-password/<token>", methods=["POST"])
+def reset_password(token):
+    try:
+        email = serializer.loads(token, salt="password-reset-salt", max_age=3600)  # giltig 1 timme
+    except Exception:
+        return jsonify(error="Ogiltig eller utgången token"), 400
+
+    user = User.query.filter_by(email=email).first()
+    if not user:
+        return jsonify(error="Användare hittades inte"), 404
+
+    data = request.get_json()
+    new_password = data.get("new_password")
+
+    if not new_password or len(new_password) < 8 or not re.search(r"\d", new_password):
+        return jsonify(error="Lösenordet måste vara minst 8 tecken och innehålla minst en siffra"), 400
+
+    user.password = bcrypt.generate_password_hash(new_password).decode("utf-8")
+    db.session.commit()
+
+    return jsonify(message="Lösenordet har uppdaterats!"), 200
