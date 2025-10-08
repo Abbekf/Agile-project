@@ -96,3 +96,17 @@ def refresh():
 
     return jsonify(access_token=new_access_token), 200
 
+# Hämta inloggad användares information
+@auth_routes.route("/me", methods=["GET"])
+@jwt_required()
+def get_logged_in_user():
+    user_id = get_jwt_identity()  # Hämtar ID från token
+    user = User.query.get(user_id)
+
+    if not user:
+        return jsonify(error="Användare hittades inte."), 404
+
+    return jsonify({
+        "id": user.id,
+        "username": user.username,
+    }), 200
