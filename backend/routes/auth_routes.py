@@ -22,8 +22,6 @@ def generate_jwt_tokens(user):
     refresh_token = create_refresh_token(identity=str(user.id))
     return access_token, refresh_token
 
-
-
 @auth_routes.route("/register", methods=["POST"])
 def register():
     data = request.get_json()
@@ -31,24 +29,19 @@ def register():
     email = data.get("email")
     password = data.get("password")
 
-        # kolla att fälten inte är tomma
     if not username or not email or not password:
         return jsonify(error="Både användarnamn, e-post och lösenord krävs."), 400
 
-        # kontrollera lösenord (minst 8 tecken och minst en siffra)
     if len(password) < 8 or not re.search(r"\d", password):
         return jsonify(error="Lösenordet måste vara minst 8 tecken långt och innehålla minst en siffra."), 400
 
-        # kontrollera att e-post ser rimlig ut
     email_pattern = r"^[\w\.-]+@[\w\.-]+\.\w+$"
     if not re.match(email_pattern, email):
         return jsonify(error="Ogiltig e-postadress."), 400
 
-    # kolla om användarnamn redan finns
     if User.query.filter_by(username=username).first():
         return jsonify(error="Användarnamnet finns redan. Välj ett annat."), 409
 
-    #  kolla om e-post redan används
     if User.query.filter_by(email=email).first():
         return jsonify(error="Det finns redan ett konto med denna e-postadress."), 409
 
@@ -68,7 +61,6 @@ def login():
     if not identifier or not password:
         return jsonify(error="Både användarnamn/e-post och lösenord krävs."), 400
 
-    # försök hitta användaren via username ELLER email
     user = User.query.filter(
         (User.username == identifier) | (User.email == identifier)
     ).first()
@@ -85,26 +77,21 @@ def login():
         user=user.to_dict()
     ), 200
 
-
-# Endpoint för att hämta ny access token via refresh token
 @auth_routes.route("/refresh", methods=["POST"])
 @jwt_required(refresh=True)
 def refresh():
     user_id = get_jwt_identity()
     user = User.query.get(user_id)
 
-    new_access_token = create_access_token(
-    identity=str(user.id),
-)
+    new_access_token = create_access_token(identity=str(user.id))
 
     return jsonify(access_token=new_access_token), 200
 
+# Setup för glömt lösenord
 load_dotenv()
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 serializer = URLSafeTimedSerializer(SECRET_KEY)
 
-
-# 1️⃣ Glömt lösenord
 @auth_routes.route("/forgot-password", methods=["POST"])
 def forgot_password():
     data = request.get_json()
@@ -115,23 +102,18 @@ def forgot_password():
 
     user = User.query.filter_by(email=email).first()
     if not user:
-        # Returnera samma meddelande för säkerhet
         return jsonify(message="Om kontot finns skickas en länk till e-post"), 200
 
-    # Skapa token
     token = serializer.dumps(user.email, salt="password-reset-salt")
-
-    # Skapa reset-länk (lokalt test)
     reset_link = f"http://localhost:5173/reset-password/{token}"
-    print(f"Reset-länk: {reset_link}")  # skriv ut i terminal
+    print(f"Reset-länk: {reset_link}")
 
     return jsonify(message="Reset-länk har skickats (kolla terminalen)"), 200
 
-# 2️⃣ Reset password
 @auth_routes.route("/reset-password/<token>", methods=["POST"])
 def reset_password(token):
     try:
-        email = serializer.loads(token, salt="password-reset-salt", max_age=3600)  # giltig 1 timme
+        email = serializer.loads(token, salt="password-reset-salt", max_age=3600)
     except Exception:
         return jsonify(error="Ogiltig eller utgången token"), 400
 
