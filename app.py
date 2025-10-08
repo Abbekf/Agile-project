@@ -6,6 +6,7 @@ from flask_jwt_extended import JWTManager
 from datetime import timedelta
 from backend.routes.auth_routes import auth_routes
 from backend.routes.avatar_routes import avatar_routes
+from backend.routes.challenge_routes import challenge_routes
 from backend.config.db import init_db
 
 # Ladda miljövariabler från .env
@@ -31,6 +32,7 @@ def create_app():
     # Registrera routes
     app.register_blueprint(auth_routes, url_prefix='/api/auth')
     app.register_blueprint(avatar_routes, url_prefix='/api/avatar')
+    app.register_blueprint(challenge_routes, url_prefix='/api/challenge')
 
     @app.route('/')
     def landing_page():
