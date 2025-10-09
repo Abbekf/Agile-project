@@ -21,7 +21,7 @@ def create_avatar_route():
 def get_avatar_route(user_id):
     avatar = get_avatar_by_user(user_id)
     if not avatar:
-        return jsonify({'error': 'Avatar ej hittad'}), 404
+        return jsonify({'exists': False}), 200
     return jsonify(avatar), 200
 
 # UPDATE
@@ -29,7 +29,15 @@ def get_avatar_route(user_id):
 @jwt_required()
 def update_avatar_route(user_id):
     data = request.get_json()
-    avatar = update_avatar(user_id, data)
+    
+    # Rensa bort oönskade fält
+    clean_data = {key: value for key, value in data.items() 
+                 if key not in ['exists']}
+    
+    # Lägg till user_id
+    clean_data['user_id'] = user_id
+    
+    avatar = update_avatar(user_id, clean_data)
     if not avatar:
-        return jsonify({'error': 'Avatar ej hittad'}), 404
+        avatar = create_avatar(clean_data)
     return jsonify(avatar), 200

@@ -146,18 +146,14 @@ def forgot_password():
         return jsonify({"error": "E-post krävs"}), 400
 
     user = User.query.filter_by(email=email).first()
-
-    # Skicka alltid samma svar för säkerhet
-    if not user:
-        return jsonify({"message": "Om kontot finns skickas en återställningslänk till e-posten."}), 200
-
-    token = serializer.dumps(user.email, salt="password-reset-salt")
+    token = serializer.dumps(email, salt="password-reset-salt")
     reset_link = f"http://localhost:5173/reset-password/{token}"
 
-    # I riktig miljö: skicka via e-post
+    # Skriv alltid länken i konsolen
     print(f"🔗 Reset-länk: {reset_link}")
 
     return jsonify({"message": "Återställningslänk har skickats (kolla terminalen)."}), 200
+
 
 
 # -----------------------------------------------------------
