@@ -21,6 +21,7 @@ class Challenge(db.Model):
 
     # Score is unknown until completion (RNG 1–50); keep it NULL until then
     score = db.Column(db.Integer, nullable=True)
+    completed_at = db.Column(db.DateTime(timezone=True), nullable=True)
 
     created_at = db.Column(db.DateTime(timezone=True),
                         default=lambda: datetime.now(timezone.utc))
