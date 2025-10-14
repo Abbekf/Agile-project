@@ -37,6 +37,8 @@ def _serialize_challenge(c: Challenge) -> dict:
         "deadline_at": c.deadline_at.isoformat() if c.deadline_at else None,
         "host_id": c.host_id,
         "score": c.score,  # null until completion
+        "is_completed": c.score is not None,
+        "completed_at": c.completed_at.isoformat() if c.completed_at else None,
         "created_at": c.created_at.isoformat() if c.created_at else None,
         "updated_at": c.updated_at.isoformat() if c.updated_at else None,
     }
@@ -125,36 +127,30 @@ def list_my_challenges():
 @challenge_routes.patch("/challenges/<int:challenge_id>/complete")
 @jwt_required()
 def complete_challenge(challenge_id: int):
-    """
-    Mark a challenge as completed by its host.
-    First call sets a random score [1, 50]; later calls return 409.
-    """
     user_id = get_current_user_id()
-
-    # Find challenge
     challenge = Challenge.query.get(challenge_id)
     if not challenge:
         return jsonify({"error": "Challenge not found"}), 404
-
-    # Only the host can complete (adjust later if participants)
     if challenge.host_id != user_id:
         return jsonify({"error": "Not allowed to complete this challenge"}), 403
 
-    # Already completed?
+    # If already completed: return 200 with current state (idempotent)
     if challenge.score is not None:
         return jsonify({
-            "error": "Challenge already completed",
+            "message": "Already completed",
             "challenge": _serialize_challenge(challenge)
-        }), 409
+        }), 200
 
-    # RNG 1–50 exactly once
+    # First time: set score and completed_at
     challenge.score = random.randint(1, 50)
+    challenge.completed_at = datetime.now(timezone.utc)  # NEW
     db.session.commit()
 
     return jsonify({
         "message": "Challenge completed",
         "challenge": _serialize_challenge(challenge)
     }), 200
+
 
 
 @challenge_routes.get("/challenges/<int:challenge_id>")
