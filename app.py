@@ -4,6 +4,7 @@ from flask_cors import CORS
 from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager
 from datetime import timedelta
+from flask_mail import Mail  # 📨 lägg till detta
 from backend.routes.auth_routes import auth_routes
 from backend.routes.avatar_routes import avatar_routes
 from backend.routes.challenge_routes import challenge_routes
@@ -12,10 +13,13 @@ from backend.config.db import init_db
 # Ladda miljövariabler från .env
 load_dotenv()
 
+# Skapa mail-instans globalt
+mail = Mail()  # 📨
+
 def create_app():
     app = Flask(__name__)
 
-    # Specifik CORS-konfiguration
+    # Mer specifik CORS-konfiguration
     CORS(app, resources={r"/api/*": {"origins": "*"}})
 
     # JWT-konfiguration
@@ -23,7 +27,17 @@ def create_app():
     app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(minutes=15)
     app.config["JWT_REFRESH_TOKEN_EXPIRES"] = timedelta(days=30)
 
-    # Initiera databasen (tar hand om URI och create_all)
+    # 📨 Mail-konfiguration
+    app.config['MAIL_SERVER'] = os.getenv('MAIL_SERVER')  # smtp.office365.com
+    app.config['MAIL_PORT'] = int(os.getenv('MAIL_PORT', 587))  # 587
+    app.config['MAIL_USE_TLS'] = os.getenv('MAIL_USE_TLS') == 'True'
+    app.config['MAIL_USE_SSL'] = os.getenv('MAIL_USE_SSL') == 'True'
+    app.config['MAIL_USERNAME'] = os.getenv("MAIL_USERNAME")  # jora.app@outlook.com
+    app.config['MAIL_PASSWORD'] = os.getenv("MAIL_PASSWORD")  # app-lösenordet
+    mail.init_app(app)
+
+
+    # Initiera databasen
     init_db(app)
 
     # Initiera JWT
@@ -37,6 +51,7 @@ def create_app():
     @app.route('/')
     def landing_page():
         return '<h1>HEJ Vårt Agila Projekt!</h1><p>API:et körs</p>'
+
     return app  
 
 # Detta är WSGI-applikationen som Gunicorn använder
@@ -44,3 +59,4 @@ app = create_app()
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
+
