@@ -11,6 +11,9 @@ from flask_jwt_extended import (
 )
 from backend.config.db import db
 from backend.models.user import User
+import ssl
+ssl._create_default_https_context = ssl._create_unverified_context
+
 
 # Initiera moduler
 bcrypt = Bcrypt()
@@ -139,6 +142,9 @@ def get_logged_in_user():
 # -----------------------------------------------------------
 @auth_routes.route("/forgot-password", methods=["POST"])
 def forgot_password():
+    from sendgrid import SendGridAPIClient
+    from sendgrid.helpers.mail import Mail
+    
     data = request.get_json()
     email = data.get("email")
 
@@ -149,12 +155,22 @@ def forgot_password():
     token = serializer.dumps(email, salt="password-reset-salt")
     reset_link = f"http://localhost:5173/reset-password/{token}"
 
-    # Skriv alltid länken i konsolen
-    print(f"🔗 Reset-länk: {reset_link}")
+    # SendGrid
+    message = Mail(
+        from_email='jora.app@outlook.com',
+        to_emails=email,
+        subject='Återställ lösenord',
+        html_content=f'Klicka här för att återställa ditt lösenord: <a href="{reset_link}">{reset_link}</a>')
+    
+    try:
+        sg = SendGridAPIClient(os.getenv('SENDGRID_API_KEY'))
+        response = sg.send(message)
+        print(f"✅ Email sent! Status: {response.status_code}")
+    except Exception as e:
+        print(f"❌ SendGrid error: {e}")
+        return jsonify({"error": "Kunde inte skicka e-post"}), 500
 
-    return jsonify({"message": "Återställningslänk har skickats (kolla terminalen)."}), 200
-
-
+    return jsonify({"message": "Återställningslänk har skickats"}), 200
 
 # -----------------------------------------------------------
 # Återställ lösenord
