@@ -153,7 +153,7 @@ def forgot_password():
 
     user = User.query.filter_by(email=email).first()
     token = serializer.dumps(email, salt="password-reset-salt")
-    reset_link = f"http://localhost:5173/reset-password/{token}"
+    reset_link = f"https://agile-frontend-3.onrender.com/reset-password/{token}"
 
     # SendGrid
     message = Mail(
