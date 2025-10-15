@@ -33,6 +33,7 @@ class Challenge(db.Model):
                             lazy=True, cascade='all, delete-orphan')
 
 
+
 class ChallengeInvite(db.Model):
     __tablename__ = "challenge_invites"
 
