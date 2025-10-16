@@ -172,6 +172,24 @@ def forgot_password():
 
     return jsonify({"message": "Återställningslänk har skickats"}), 200
 
+# Sök användare
+# -----------------------------------------------------------
+@auth_routes.route("/search", methods=["GET"])
+@jwt_required()
+def search_users():
+    search_query = request.args.get('q', '').strip()
+    
+    if not search_query or len(search_query) < 2:
+        return jsonify({"error": "Söksträngen måste vara minst 2 tecken"}), 400
+    
+    # Sök efter användarnamn som matchar (case-insensitive)
+    users = User.query.filter(
+        User.username.ilike(f"%{search_query}%")
+    ).limit(20).all()
+    
+    return jsonify({
+        "users": [user.to_dict() for user in users]
+    }), 200
 # -----------------------------------------------------------
 # Återställ lösenord
 # -----------------------------------------------------------
