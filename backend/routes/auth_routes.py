@@ -1,5 +1,6 @@
 import os
 import re
+from datetime import timedelta
 from flask import Blueprint, request, jsonify
 from flask_bcrypt import Bcrypt
 from itsdangerous import URLSafeTimedSerializer
@@ -27,10 +28,17 @@ serializer = URLSafeTimedSerializer(os.getenv("JWT_SECRET_KEY", "secret123"))
 # Hjälpfunktioner
 # -----------------------------------------------------------
 def generate_jwt_tokens(user):
-    """Skapa både access och refresh tokens"""
-    access_token = create_access_token(identity=str(user.id))
-    refresh_token = create_refresh_token(identity=str(user.id))
+    """Skapa både access och refresh tokens (access = 30 dagar)"""
+    access_token = create_access_token(
+        identity=str(user.id),
+        expires_delta=timedelta(days=30)
+    )
+    refresh_token = create_refresh_token(
+        identity=str(user.id),
+        expires_delta=timedelta(days=60)  
+    )
     return access_token, refresh_token
+
 
 
 # -----------------------------------------------------------
@@ -114,7 +122,10 @@ def refresh():
     if not user:
         return jsonify({"error": "Användare hittades inte."}), 404
 
-    new_access_token = create_access_token(identity=str(user.id))
+    new_access_token = create_access_token(
+        identity=str(user.id),
+        expires_delta=timedelta(days=30)
+    )
     return jsonify({"access_token": new_access_token}), 200
 
 
