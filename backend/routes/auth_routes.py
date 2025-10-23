@@ -12,6 +12,7 @@ from flask_jwt_extended import (
 )
 from backend.config.db import db
 from backend.models.user import User
+from backend.models.avatar import Avatar
 import ssl
 ssl._create_default_https_context = ssl._create_unverified_context
 
@@ -149,6 +150,57 @@ def get_logged_in_user():
 
 
 # -----------------------------------------------------------
+# Hämta specifik användare
+# -----------------------------------------------------------
+@auth_routes.route("/users/<int:user_id>", methods=["GET"])
+@jwt_required()
+def get_user(user_id):
+    user = User.query.get(user_id)
+    if not user:
+        return jsonify({"error": "Användare hittades inte"}), 404
+    
+    return jsonify({
+        "user": user.to_dict()
+    }), 200
+
+
+# -----------------------------------------------------------
+# Hämta användares avatar
+# -----------------------------------------------------------
+@auth_routes.route("/users/<int:user_id>/avatar", methods=["GET"])
+@jwt_required()
+def get_user_avatar(user_id):
+    avatar = Avatar.query.filter_by(user_id=user_id).first()
+    if not avatar:
+        return jsonify({"avatar": None}), 200
+    
+    return jsonify({
+        "avatar": avatar.to_dict()
+    }), 200
+
+
+# -----------------------------------------------------------
+# Sök användare
+# -----------------------------------------------------------
+@auth_routes.route("/search", methods=["GET"])
+@jwt_required()
+def search_users():
+    search_query = request.args.get('q', '').strip()
+    
+    if not search_query or len(search_query) < 2:
+        return jsonify({"error": "Söksträngen måste vara minst 2 tecken"}), 400
+    
+    # Sök efter användarnamn som matchar (case-insensitive)
+    users = User.query.filter(
+        User.username.ilike(f"%{search_query}%")
+    ).limit(20).all()
+    
+    return jsonify({
+        "users": [user.to_dict() for user in users]
+    }), 200
+
+
+# -----------------------------------------------------------
 # Glömt lösenord
 # -----------------------------------------------------------
 @auth_routes.route("/forgot-password", methods=["POST"])
@@ -183,24 +235,7 @@ def forgot_password():
 
     return jsonify({"message": "Återställningslänk har skickats"}), 200
 
-# Sök användare
-# -----------------------------------------------------------
-@auth_routes.route("/search", methods=["GET"])
-@jwt_required()
-def search_users():
-    search_query = request.args.get('q', '').strip()
-    
-    if not search_query or len(search_query) < 2:
-        return jsonify({"error": "Söksträngen måste vara minst 2 tecken"}), 400
-    
-    # Sök efter användarnamn som matchar (case-insensitive)
-    users = User.query.filter(
-        User.username.ilike(f"%{search_query}%")
-    ).limit(20).all()
-    
-    return jsonify({
-        "users": [user.to_dict() for user in users]
-    }), 200
+
 # -----------------------------------------------------------
 # Återställ lösenord
 # -----------------------------------------------------------

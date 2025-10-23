@@ -12,6 +12,8 @@ from backend.controllers.challenge_controller import (
     get_challenge, complete_participation,
     delete_challenge, list_all_challenges, update_challenge, count_participants, list_participants
 )
+from backend.models.challenge import Challenge  # ← LÄGG TILL DENNA IMPORT
+from backend.models.challenge_participants import ChallengeParticipant  # ← LÄGG TILL DENNA IMPORT
 
 challenge_routes = Blueprint("challenge_routes", __name__)
 
@@ -23,14 +25,12 @@ def route_create_challenge():
     result, status = create_challenge(data, user_id)
     return jsonify(result), status
 
-
 @challenge_routes.get("/challenges")
 @jwt_required()
 def route_list_challenges():
     user_id = get_current_user_id()
     result, status = list_user_challenges(user_id)
     return jsonify(result), status
-
 
 @challenge_routes.post("/<int:challenge_id>/join")
 @jwt_required()
@@ -39,14 +39,12 @@ def route_join_challenge(challenge_id):
     result, status = join_challenge(challenge_id, user_id)
     return jsonify(result), status
 
-
 @challenge_routes.post("/<int:challenge_id>/leave")
 @jwt_required()
 def route_leave_challenge(challenge_id):
     user_id = get_current_user_id()
     result, status = leave_challenge(challenge_id, user_id)
     return jsonify(result), status
-
 
 @challenge_routes.patch("/challenges/<int:challenge_id>/complete")
 @jwt_required()
@@ -55,14 +53,12 @@ def route_complete_challenge(challenge_id):
     result, status = complete_challenge(challenge_id, user_id)
     return jsonify(result), status
 
-
 @challenge_routes.get("/challenges/<int:challenge_id>")
 @jwt_required()
 def route_get_challenge(challenge_id):
     user_id = get_current_user_id()
     result, status = get_challenge(challenge_id, user_id)
     return jsonify(result), status
-
 
 @challenge_routes.delete("/<int:challenge_id>")
 @jwt_required()
@@ -71,7 +67,6 @@ def route_delete_challenge(challenge_id):
     result, status = delete_challenge(challenge_id, user_id)
     return jsonify(result), status
 
-# Testa om det fungerar
 @challenge_routes.get("/all")
 @jwt_required()
 def route_list_all_challenges():
@@ -110,3 +105,49 @@ def route_count_participants(challenge_id):
 def route_list_participants(challenge_id):
     result, status = list_participants(challenge_id)
     return jsonify(result), status
+
+# -----------------------------------------------------------
+# Hämta användares utmaningar
+# -----------------------------------------------------------
+@challenge_routes.get("/users/<int:user_id>/challenges")
+@jwt_required()
+def route_get_user_challenges(user_id):
+    """
+    Hämta alla utmaningar för en specifik användare
+    """
+    try:
+        # Hämta utmaningar där användaren är värd
+        hosted_challenges = Challenge.query.filter_by(host_id=user_id).all()
+        
+        # Hämta utmaningar där användaren deltar
+        participant_challenges = Challenge.query.join(
+            ChallengeParticipant
+        ).filter(
+            ChallengeParticipant.user_id == user_id
+        ).all()
+        
+        # Kombinera och ta bort dubletter
+        all_challenges = list(set(hosted_challenges + participant_challenges))
+        
+        challenges_data = []
+        for challenge in all_challenges:
+            challenges_data.append({
+                'id': challenge.id,
+                'title': challenge.title,
+                'description': challenge.description,
+                'status': 'active' if challenge.score is None else 'completed',
+                'start_at': challenge.start_at.isoformat() if challenge.start_at else None,
+                'deadline_at': challenge.deadline_at.isoformat() if challenge.deadline_at else None,
+                'host_id': challenge.host_id,
+                'host_username': challenge.host.username,
+                'is_host': challenge.host_id == user_id,
+                'score': challenge.score,
+                'completed_at': challenge.completed_at.isoformat() if challenge.completed_at else None
+            })
+        
+        return jsonify({
+            "challenges": challenges_data
+        }), 200
+        
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
