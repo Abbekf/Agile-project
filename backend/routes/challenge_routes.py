@@ -64,7 +64,7 @@ def route_get_challenge(challenge_id):
     return jsonify(result), status
 
 
-@challenge_routes.delete("/challenges/<int:challenge_id>")
+@challenge_routes.delete("/<int:challenge_id>")
 @jwt_required()
 def route_delete_challenge(challenge_id):
     user_id = get_current_user_id()

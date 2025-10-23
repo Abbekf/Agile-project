@@ -158,7 +158,6 @@ def delete_challenge(challenge_id, user_id):
     db.session.commit()
     return {"message": "Challenge deleted", "id": challenge_id}, 200
 
-# Testa om det fungerar
 def list_all_challenges():
     """
     Returnerar alla challenges i databasen oavsett host/deltagare
