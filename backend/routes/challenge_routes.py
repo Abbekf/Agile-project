@@ -105,7 +105,29 @@ def route_count_participants(challenge_id):
 def route_list_participants(challenge_id):
     result, status = list_participants(challenge_id)
     return jsonify(result), status
-
+# -----------------------------------------------------------
+# Hämta inbjudningar för inloggad användare
+# -----------------------------------------------------------
+@challenge_routes.route("/invites/me", methods=["GET", "OPTIONS"])
+@jwt_required()
+def route_get_invites():
+    """
+    Hämta inbjudningar för inloggad användare
+    """
+    if request.method == "OPTIONS":
+        # Returnera tomt svar för preflight request
+        return jsonify({}), 200
+    
+    try:
+        user_id = get_current_user_id()
+        
+        # Temporärt - returnera tom lista
+        # Senare kan du implementera riktig inbjudningslogik här
+        print(f"Hämtar inbjudningar för användare {user_id}")
+        return jsonify([]), 200
+        
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 # -----------------------------------------------------------
 # Hämta användares utmaningar
 # -----------------------------------------------------------

@@ -1,10 +1,10 @@
 import os
 from flask import Flask
-from flask_cors import CORS
+from flask_cors import CORS  # ← Se till att denna import finns
 from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager
 from datetime import timedelta
-from flask_mail import Mail  # 📨 lägg till detta
+from flask_mail import Mail
 from backend.routes.auth_routes import auth_routes
 from backend.routes.avatar_routes import avatar_routes
 from backend.routes.challenge_routes import challenge_routes
@@ -14,13 +14,24 @@ from backend.config.db import init_db
 load_dotenv()
 
 # Skapa mail-instans globalt
-mail = Mail()  # 📨
+mail = Mail()
 
 def create_app():
     app = Flask(__name__)
 
-    # Mer specifik CORS-konfiguration
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
+    # ✅ UPPDATERAD CORS-KONFIGURATION
+    CORS(app, 
+         resources={
+             r"/api/*": {
+                 "origins": ["http://localhost:5173", "http://127.0.0.1:5173"],
+                 "methods": ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+                 "allow_headers": ["Content-Type", "Authorization", "Access-Control-Allow-Origin"],
+                 "expose_headers": ["Content-Type", "Authorization"],
+                 "supports_credentials": True
+             }
+         })
+
+    # ... resten av din kod förblir densamma
 
     # JWT-konfiguration
     app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "secret123")
@@ -28,14 +39,13 @@ def create_app():
     app.config["JWT_REFRESH_TOKEN_EXPIRES"] = timedelta(days=30)
 
     # 📨 Mail-konfiguration
-    app.config['MAIL_SERVER'] = os.getenv('MAIL_SERVER')  # smtp.office365.com
-    app.config['MAIL_PORT'] = int(os.getenv('MAIL_PORT', 587))  # 587
+    app.config['MAIL_SERVER'] = os.getenv('MAIL_SERVER')
+    app.config['MAIL_PORT'] = int(os.getenv('MAIL_PORT', 587))
     app.config['MAIL_USE_TLS'] = os.getenv('MAIL_USE_TLS') == 'True'
     app.config['MAIL_USE_SSL'] = os.getenv('MAIL_USE_SSL') == 'True'
-    app.config['MAIL_USERNAME'] = os.getenv("MAIL_USERNAME")  # jora.app@outlook.com
-    app.config['MAIL_PASSWORD'] = os.getenv("MAIL_PASSWORD")  # app-lösenordet
+    app.config['MAIL_USERNAME'] = os.getenv("MAIL_USERNAME")
+    app.config['MAIL_PASSWORD'] = os.getenv("MAIL_PASSWORD")
     mail.init_app(app)
-
 
     # Initiera databasen
     init_db(app)
@@ -59,4 +69,3 @@ app = create_app()
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
-
