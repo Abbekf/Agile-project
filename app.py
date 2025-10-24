@@ -1,6 +1,6 @@
 import os
 from flask import Flask
-from flask_cors import CORS  # ← Se till att denna import finns
+from flask_cors import CORS
 from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager
 from datetime import timedelta
@@ -19,19 +19,8 @@ mail = Mail()
 def create_app():
     app = Flask(__name__)
 
-    # ✅ UPPDATERAD CORS-KONFIGURATION
-    CORS(app, 
-         resources={
-             r"/api/*": {
-                 "origins": ["http://localhost:5173", "http://127.0.0.1:5173"],
-                 "methods": ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-                 "allow_headers": ["Content-Type", "Authorization", "Access-Control-Allow-Origin"],
-                 "expose_headers": ["Content-Type", "Authorization"],
-                 "supports_credentials": True
-             }
-         })
-
-    # ... resten av din kod förblir densamma
+    # ✅ KORRIGERAD CORS-KONFIGURATION FÖR RENDER
+    CORS(app, resources={r"/api/*": {"origins": "*"}})
 
     # JWT-konfiguration
     app.config['JWT_SECRET_KEY'] = os.getenv("JWT_SECRET_KEY", "secret123")
@@ -62,9 +51,9 @@ def create_app():
     def landing_page():
         return '<h1>HEJ Vårt Agila Projekt!</h1><p>API:et körs</p>'
 
-    return app  
+    return app  # ✅ VIKTIGT: Returnera app objektet
 
-# Detta är WSGI-applikationen som Gunicorn använder
+# ✅ KORRIGERAD: Skapa app-instansen korrekt
 app = create_app()
 
 if __name__ == '__main__':
