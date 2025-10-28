@@ -118,6 +118,7 @@ def list_user_challenges(user_id):
     # 4️⃣ Kontrollera deadline och uppdatera result
     now = datetime.now(timezone.utc)
     for challenge in all_challenges:
+        now = datetime.utcnow()
         if challenge.deadline_at and challenge.deadline_at < now:
             for participant in challenge.participants:
                 if participant.status == "joined" and participant.result is None:
