@@ -9,7 +9,7 @@ from backend.controllers.challenge_controller import (
     join_challenge,
     leave_challenge,
     complete_challenge,
-    get_challenge, complete_participation,
+    get_challenge, complete_participation, mark_did_not_pass,
     delete_challenge, list_all_challenges, update_challenge, count_participants, list_participants
 )
 from backend.models.challenge import Challenge  # ← LÄGG TILL DENNA IMPORT
@@ -46,14 +46,25 @@ def route_leave_challenge(challenge_id):
     result, status = leave_challenge(challenge_id, user_id)
     return jsonify(result), status
 
-@challenge_routes.patch("/challenges/<int:challenge_id>/complete")
+@challenge_routes.patch("/<int:challenge_id>/complete")
 @jwt_required()
 def route_complete_challenge(challenge_id):
     user_id = get_current_user_id()
     result, status = complete_challenge(challenge_id, user_id)
     return jsonify(result), status
 
-@challenge_routes.get("/challenges/<int:challenge_id>")
+@challenge_routes.route("/<int:challenge_id>/did_not_pass", methods=["PATCH"])
+@jwt_required()
+def mark_did_not_pass_route(challenge_id):
+    """
+    Endpoint för att markera deltagarens eget resultat som 'did_not_pass'.
+    """
+    user_id = get_current_user_id()
+    result, status_code = mark_did_not_pass(challenge_id, user_id)
+    return jsonify(result), status_code
+
+
+@challenge_routes.get("/<int:challenge_id>")
 @jwt_required()
 def route_get_challenge(challenge_id):
     user_id = get_current_user_id()
