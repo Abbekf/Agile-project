@@ -2,7 +2,6 @@
 from backend.config.db import db
 from datetime import datetime, timezone
 
-
 class ChallengeParticipant(db.Model):
     __tablename__ = "challenge_participants"
 
@@ -12,11 +11,28 @@ class ChallengeParticipant(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'),
                         nullable=False, index=True)
 
-    status = db.Column(db.String(20), nullable=False, default="active")  # "active" | "completed" | "left"
-    joined_at = db.Column(db.DateTime(timezone=True),
-                          default=lambda: datetime.now(timezone.utc))
-    completed_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    # Status = deltagarens nuvarande tillstånd i utmaningen
+    status = db.Column(
+        db.String(20),
+        nullable=False,
+        default="joined"
+    )  # "joined" | "left"
 
-    # ✅ Matchar ovanstående back_populates
+    # Result = slutresultatet efter challenge
+    result = db.Column(
+        db.String(20),
+        nullable=True
+    )  # "done" | "active" | "did_not_pass" | "done" | None
+
+    joined_at = db.Column(
+        db.DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    completed_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=True
+    )
+
     challenge = db.relationship('Challenge', back_populates='participants')
     user = db.relationship('User', backref='challenge_participations')
