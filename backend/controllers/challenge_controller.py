@@ -35,7 +35,10 @@ def serialize_challenge(c: Challenge) -> dict:
             "id": p.user.id,
             "username": getattr(p.user, "username", None),
             "email": getattr(p.user, "email", None),
-            "status": p.status
+            "status": p.status,
+            "result": p.result,
+            "joined_at": p.joined_at.isoformat() if p.joined_at else None,
+            "completed_at": p.completed_at.isoformat() if p.completed_at else None
         }
         for p in c.participants
     ]
@@ -81,16 +84,50 @@ def create_challenge(data, user_id):
     return {"challenge": serialize_challenge(challenge)}, 201
 
 
+from datetime import datetime, timezone
+
 def list_user_challenges(user_id):
+    """
+    Hämtar alla challenges där användaren:
+    - är host, ELLER
+    - är deltagare med status 'joined'
+    Sätter automatiskt result = "did_not_pass" för deltagare som inte klarat utmaningen efter deadline.
+    """
+
+    # 1️⃣ Hämta alla där användaren är värd
     host_challenges = Challenge.query.filter_by(host_id=user_id)
+
+    # 2️⃣ Hämta alla där användaren är deltagare
     participant_challenges = (
         Challenge.query
         .join(ChallengeParticipant, Challenge.id == ChallengeParticipant.challenge_id)
-        .filter(ChallengeParticipant.user_id == user_id)
+        .filter(
+            ChallengeParticipant.user_id == user_id,
+            ChallengeParticipant.status == "joined",
+        )
     )
 
-    all_challenges = host_challenges.union(participant_challenges).order_by(Challenge.created_at.desc()).all()
+    # 3️⃣ Kombinera båda, ta bort dubbletter och sortera efter skapelsedatum
+    all_challenges = (
+        host_challenges
+        .union(participant_challenges)
+        .order_by(Challenge.created_at.desc())
+        .all()
+    )
+
+    # 4️⃣ Kontrollera deadline och uppdatera result
+    now = datetime.now(timezone.utc)
+    for challenge in all_challenges:
+        if challenge.deadline_at and challenge.deadline_at < now:
+            for participant in challenge.participants:
+                if participant.status == "joined" and participant.result is None:
+                    participant.result = "did_not_pass"
+            # Spara uppdateringar till databasen
+            Challenge.session.commit()
+
+    # 5️⃣ Serialisera
     return [serialize_challenge(c) for c in all_challenges], 200
+
 
 
 def join_challenge(challenge_id, user_id):
@@ -98,40 +135,119 @@ def join_challenge(challenge_id, user_id):
     if not challenge:
         return {"error": "Challenge not found"}, 404
 
-    existing = ChallengeParticipant.query.filter_by(challenge_id=challenge_id, user_id=user_id).first()
+    existing = ChallengeParticipant.query.filter_by(
+        challenge_id=challenge_id,
+        user_id=user_id
+    ).first()
+
     if existing:
+        if existing.status == "left":
+            # Tillåt att användaren går med igen om de tidigare lämnat
+            existing.status = "joined"
+            existing.result = None
+            existing.joined_at = datetime.now(timezone.utc)
+            db.session.commit()
+            return {"message": "Rejoined challenge", "status": existing.status}, 200
+
         return {"message": "Already joined", "status": existing.status}, 200
 
-    participant = ChallengeParticipant(challenge_id=challenge_id, user_id=user_id, status="active")
+    # Ny deltagare
+    participant = ChallengeParticipant(
+        challenge_id=challenge_id,
+        user_id=user_id,
+        status="joined",
+        result=None
+    )
     db.session.add(participant)
     db.session.commit()
     return {"message": "Joined challenge", "challenge": serialize_challenge(challenge)}, 200
 
 
+
 def leave_challenge(challenge_id, user_id):
-    participant = ChallengeParticipant.query.filter_by(challenge_id=challenge_id, user_id=user_id).first()
+    participant = ChallengeParticipant.query.filter_by(
+        challenge_id=challenge_id,
+        user_id=user_id
+    ).first()
+
     if not participant:
         return {"error": "Not part of this challenge"}, 404
 
-    db.session.delete(participant)
+    if participant.status == "left":
+        return {"message": "Already left"}, 200
+
+    participant.status = "left"
     db.session.commit()
-    return {"message": "Left challenge"}, 200
+    return {"message": "Left challenge", "status": "left"}, 200
+
 
 
 def complete_challenge(challenge_id, user_id):
-    challenge = Challenge.query.get(challenge_id)
-    if not challenge:
-        return {"error": "Challenge not found"}, 404
-    if challenge.host_id != user_id:
-        return {"error": "Not allowed"}, 403
+    """
+    Markera användarens eget deltagande som 'done'.
+    Endast deltagare med status 'joined' kan göra detta.
+    """
+    # Hämta deltagaren i challenge
+    participant = ChallengeParticipant.query.filter_by(
+        challenge_id=challenge_id,
+        user_id=user_id,
+        status="joined"
+    ).first()
 
-    if challenge.score is not None:
+    if not participant:
+        return {"error": "Not part of this challenge or already left"}, 404
+
+    if participant.result == "done":
         return {"message": "Already completed"}, 200
 
-    challenge.score = random.randint(1, 50)
-    challenge.completed_at = datetime.now(timezone.utc)
+    participant.result = "done"
+    participant.completed_at = datetime.now(timezone.utc)
     db.session.commit()
-    return {"message": "Challenge completed", "challenge": serialize_challenge(challenge)}, 200
+
+    return {
+        "message": "Your participation marked as done",
+        "participant": {
+            "id": participant.user_id,
+            "challenge_id": participant.challenge_id,
+            "status": participant.status,
+            "result": participant.result,
+            "completed_at": participant.completed_at.isoformat()
+        }
+    }, 200
+
+def mark_did_not_pass(challenge_id, user_id):
+    """
+    Markera användarens eget deltagande som 'did_not_pass'.
+    Endast deltagare med status 'joined' kan göra detta.
+    """
+    # Hämta deltagaren i challenge
+    participant = ChallengeParticipant.query.filter_by(
+        challenge_id=challenge_id,
+        user_id=user_id,
+        status="joined"
+    ).first()
+
+    if not participant:
+        return {"error": "Not part of this challenge or already left"}, 404
+
+    if participant.result == "did_not_pass":
+        return {"message": "Already marked as did_not_pass"}, 200
+
+    participant.result = "did_not_pass"
+    participant.completed_at = datetime.now(timezone.utc)
+    db.session.commit()
+
+    return {
+        "message": "Your participation marked as did_not_pass",
+        "participant": {
+            "id": participant.user_id,
+            "challenge_id": participant.challenge_id,
+            "status": participant.status,
+            "result": participant.result,
+            "completed_at": participant.completed_at.isoformat()
+        }
+    }, 200
+
 
 
 def get_challenge(challenge_id, user_id):
@@ -175,6 +291,15 @@ def update_challenge(challenge_id, user_id, data):
 
     if challenge.host_id != user_id:
         return {"error": "Not allowed to edit this challenge"}, 403
+
+        # Kontrollera antal aktiva deltagare (exkludera 'left')
+    active_participants = ChallengeParticipant.query.filter(
+        ChallengeParticipant.challenge_id == challenge_id,
+        ChallengeParticipant.status != "left"
+    ).count()
+
+    if active_participants > 0:
+        return {"error": "Cannot update a challenge with active participants"}, 403
 
     updated = False
 
@@ -234,19 +359,12 @@ def complete_participation(challenge_id, user_id):
         }
     }, 200
 
-def count_participants(challenge_id):
-    challenge = Challenge.query.get(challenge_id)
-    if not challenge:
-        return {"error": "Challenge not found"}, 404
-
-    total = ChallengeParticipant.query.filter_by(challenge_id=challenge_id).count()
-    return {"challenge_id": challenge_id, "total_participants": total}, 200
-
 def list_participants(challenge_id):
     challenge = Challenge.query.get(challenge_id)
     if not challenge:
         return {"error": "Challenge not found"}, 404
 
+    # Endast deltagare med status "joined"
     participants = [
         {
             "id": p.user.id,
@@ -254,6 +372,7 @@ def list_participants(challenge_id):
             "status": p.status
         }
         for p in challenge.participants
+        if p.status == "joined"  # <--- filtrerar här
     ]
 
     return {
@@ -261,3 +380,17 @@ def list_participants(challenge_id):
         "total_participants": len(participants),
         "participants": participants
     }, 200
+
+
+def count_participants(challenge_id):
+    challenge = Challenge.query.get(challenge_id)
+    if not challenge:
+        return {"error": "Challenge not found"}, 404
+
+    # Räknar endast deltagare med status "joined"
+    total = ChallengeParticipant.query.filter_by(
+        challenge_id=challenge_id,
+        status="joined"
+    ).count()
+
+    return {"challenge_id": challenge_id, "total_participants": total}, 200
