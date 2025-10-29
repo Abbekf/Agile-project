@@ -6,18 +6,33 @@ from backend.models.challenge import Challenge
 from backend.models.challenge_participants import ChallengeParticipant
 import random
 
+
+def _to_utc_aware(dt):
+    """Normalize a datetime to UTC-aware (or None)."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def _parse_iso_utc(s: str | None):
     if not s:
         return None
     try:
+        # Stöd för "Z" => +00:00
         if s.endswith("Z"):
             s = s[:-1] + "+00:00"
         dt = datetime.fromisoformat(s)
+        # Gör UTC-aware om naiv
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc)
+        else:
+            dt = dt.astimezone(timezone.utc)
+        return dt
     except Exception:
         return None
+
 
 
 def serialize_challenge(c: Challenge) -> dict:
@@ -84,20 +99,9 @@ def create_challenge(data, user_id):
     return {"challenge": serialize_challenge(challenge)}, 201
 
 
-from datetime import datetime, timezone
-
 def list_user_challenges(user_id):
-    """
-    Hämtar alla challenges där användaren:
-    - är host, ELLER
-    - är deltagare med status 'joined'
-    Sätter automatiskt result = "did_not_pass" för deltagare som inte klarat utmaningen efter deadline.
-    """
-
-    # 1️⃣ Hämta alla där användaren är värd
+    # 1) Hämta både egna (host) och där man deltar
     host_challenges = Challenge.query.filter_by(host_id=user_id)
-
-    # 2️⃣ Hämta alla där användaren är deltagare
     participant_challenges = (
         Challenge.query
         .join(ChallengeParticipant, Challenge.id == ChallengeParticipant.challenge_id)
@@ -107,7 +111,7 @@ def list_user_challenges(user_id):
         )
     )
 
-    # 3️⃣ Kombinera båda, ta bort dubbletter och sortera efter skapelsedatum
+    # 2) Kombinera + sortera
     all_challenges = (
         host_challenges
         .union(participant_challenges)
@@ -115,19 +119,25 @@ def list_user_challenges(user_id):
         .all()
     )
 
-    # 4️⃣ Kontrollera deadline och uppdatera result
-    now = datetime.now(timezone.utc)
+    # 3) Kontrollera deadline och uppdatera result
+    now = datetime.now(timezone.utc)   # aldrig utcnow()
+    changed = False
+
     for challenge in all_challenges:
-        now = datetime.utcnow()
-        if challenge.deadline_at and challenge.deadline_at < now:
+        deadline = _to_utc_aware(challenge.deadline_at)  # normalisera databasvärdet
+        if deadline and deadline < now:
             for participant in challenge.participants:
                 if participant.status == "joined" and participant.result is None:
                     participant.result = "did_not_pass"
-            # Spara uppdateringar till databasen
-            Challenge.session.commit()
+                    participant.completed_at = deadline
+                    changed = True
 
-    # 5️⃣ Serialisera
+    if changed:
+        db.session.commit()  # aldrig Challenge.session.commit()
+
+    # 4) Serialisera svar
     return [serialize_challenge(c) for c in all_challenges], 200
+
 
 
 

@@ -7,7 +7,7 @@ class ChallengeParticipant(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     challenge_id = db.Column(db.Integer, db.ForeignKey('challenges.id'),
-                             nullable=False, index=True)
+                            nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'),
                         nullable=False, index=True)
 
@@ -36,3 +36,5 @@ class ChallengeParticipant(db.Model):
 
     challenge = db.relationship('Challenge', back_populates='participants')
     user = db.relationship('User', backref='challenge_participations')
+
+
