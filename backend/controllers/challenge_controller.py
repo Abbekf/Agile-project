@@ -80,6 +80,17 @@ def create_challenge(data, user_id):
         host_id=user_id,
     )
     db.session.add(challenge)
+    db.session.flush()  # ← LÄGG TILL DENNA FÖR ATT FÅ challenge.id
+    
+    # ✅ LÄGG TILL ADMIN SOM DELTAGARE I SIN EGNA CHALLENGE
+    admin_participant = ChallengeParticipant(
+        challenge_id=challenge.id,
+        user_id=user_id,
+        status="joined",
+        result=None
+    )
+    db.session.add(admin_participant)
+    
     db.session.commit()
     return {"challenge": serialize_challenge(challenge)}, 201
 

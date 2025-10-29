@@ -49,7 +49,7 @@ def route_leave_challenge(challenge_id):
 @challenge_routes.patch("/<int:challenge_id>/complete")
 @jwt_required()
 def route_complete_challenge(challenge_id):
-    user_id = get_current_user_id()
+    user_id = request.args.get('user_id') or get_current_user_id()
     result, status = complete_challenge(challenge_id, user_id)
     return jsonify(result), status
 
@@ -57,9 +57,9 @@ def route_complete_challenge(challenge_id):
 @jwt_required()
 def mark_did_not_pass_route(challenge_id):
     """
-    Endpoint för att markera deltagarens eget resultat som 'did_not_pass'.
+    Endpoint för att markera deltagarens resultat som 'did_not_pass'.
     """
-    user_id = get_current_user_id()
+    user_id = request.args.get('user_id') or get_current_user_id()
     result, status_code = mark_did_not_pass(challenge_id, user_id)
     return jsonify(result), status_code
 
