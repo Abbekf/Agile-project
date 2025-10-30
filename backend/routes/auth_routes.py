@@ -14,6 +14,7 @@ from backend.config.db import db
 from backend.models.user import User
 from backend.models.avatar import Avatar
 import ssl
+from sqlalchemy.exc import IntegrityError
 ssl._create_default_https_context = ssl._create_unverified_context
 
 
@@ -76,9 +77,11 @@ def register():
     hashed_pw = bcrypt.generate_password_hash(password).decode("utf-8")
     new_user = User(username=username, email=email, password=hashed_pw)
     db.session.add(new_user)
-    db.session.commit()
-
-    return jsonify({"message": "Användare registrerad!"}), 201
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "Användarnamn eller e-post upptagen"}), 409
 
 
 # -----------------------------------------------------------

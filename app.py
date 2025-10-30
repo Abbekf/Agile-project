@@ -9,6 +9,8 @@ from backend.routes.auth_routes import auth_routes
 from backend.routes.avatar_routes import avatar_routes
 from backend.routes.challenge_routes import challenge_routes
 from backend.config.db import init_db
+from backend.routes.auth_routes import bcrypt as auth_bcrypt
+import traceback
 
 # Ladda miljövariabler från .env
 load_dotenv()
@@ -19,6 +21,7 @@ mail = Mail()
 def create_app():
     app = Flask(__name__)
 
+    auth_bcrypt.init_app(app)
     # ✅ KORRIGERAD CORS-KONFIGURATION FÖR RENDER
     CORS(app, resources={r"/api/*": {"origins": "*"}})
 
@@ -52,6 +55,15 @@ def create_app():
         return '<h1>HEJ Vårt Agila Projekt!</h1><p>API:et körs</p>'
 
     return app  # ✅ VIKTIGT: Returnera app objektet
+
+@app.errorhandler(Exception)
+def handle_any_error(e):
+    import traceback
+    # Logga felet och hela stacktracen i Render-logs
+    app.logger.error("🔥 Unhandled error: %s", str(e))
+    traceback.print_exc()
+    return {"message": "Server error"}, 500
+
 
 # ✅ KORRIGERAD: Skapa app-instansen korrekt
 app = create_app()
