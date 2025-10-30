@@ -135,7 +135,7 @@ def list_user_challenges(user_id):
                 if participant.status == "joined" and participant.result is None:
                     participant.result = "did_not_pass"
             # Spara uppdateringar till databasen
-            Challenge.session.commit()
+            db.session.commit()
 
     # 5️⃣ Serialisera
     return [serialize_challenge(c) for c in all_challenges], 200
