@@ -50,19 +50,21 @@ def create_app():
     app.register_blueprint(avatar_routes, url_prefix='/api/avatar')
     app.register_blueprint(challenge_routes, url_prefix='/api/challenge')
 
+    @app.errorhandler(Exception)
+    def handle_any_error(e):
+        import traceback
+        # Logga felet och hela stacktracen i Render-logs
+        app.logger.error("🔥 Unhandled error: %s", str(e))
+        traceback.print_exc()
+        return {"message": "Server error"}, 500
+
     @app.route('/')
     def landing_page():
         return '<h1>HEJ Vårt Agila Projekt!</h1><p>API:et körs</p>'
 
     return app  # ✅ VIKTIGT: Returnera app objektet
 
-@app.errorhandler(Exception)
-def handle_any_error(e):
-    import traceback
-    # Logga felet och hela stacktracen i Render-logs
-    app.logger.error("🔥 Unhandled error: %s", str(e))
-    traceback.print_exc()
-    return {"message": "Server error"}, 500
+
 
 
 # ✅ KORRIGERAD: Skapa app-instansen korrekt
