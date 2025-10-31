@@ -108,7 +108,7 @@ def list_user_challenges(user_id):
     # 1️⃣ Hämta alla där användaren är värd
     host_challenges = Challenge.query.filter_by(host_id=user_id)
 
-    # 2️⃣ Hämta alla där användaren är deltagare
+    # 2️⃣ Hämta alla där användaren är deltagare med status 'joined'
     participant_challenges = (
         Challenge.query
         .join(ChallengeParticipant, Challenge.id == ChallengeParticipant.challenge_id)
@@ -118,7 +118,7 @@ def list_user_challenges(user_id):
         )
     )
 
-    # 3️⃣ Kombinera båda, ta bort dubbletter och sortera efter skapelsedatum
+    # 3️⃣ Kombinera alla och sortera efter skapelsedatum
     all_challenges = (
         host_challenges
         .union(participant_challenges)
@@ -128,17 +128,24 @@ def list_user_challenges(user_id):
 
     # 4️⃣ Kontrollera deadline och uppdatera result
     now = datetime.now(timezone.utc)
-    for challenge in all_challenges:
-        now = datetime.utcnow()
-        if challenge.deadline_at and challenge.deadline_at < now:
-            for participant in challenge.participants:
-                if participant.status == "joined" and participant.result is None:
-                    participant.result = "did_not_pass"
-            # Spara uppdateringar till databasen
-            db.session.commit()
 
-    # 5️⃣ Serialisera
+    for challenge in all_challenges:
+        deadline = challenge.deadline_at
+        if deadline is not None:
+            # Säkerställ att deadline är offset-aware
+            if deadline.tzinfo is None:
+                deadline = deadline.replace(tzinfo=timezone.utc)
+
+            if deadline < now:
+                for participant in challenge.participants:
+                    if participant.status == "joined" and participant.result is None:
+                        participant.result = "did_not_pass"
+                db.session.commit()
+
+    # 5️⃣ Serialisera och returnera
     return [serialize_challenge(c) for c in all_challenges], 200
+
+
 
 
 
