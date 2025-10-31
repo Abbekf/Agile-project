@@ -12,11 +12,8 @@ from backend.controllers.challenge_controller import (
     get_challenge, complete_participation, mark_did_not_pass,
     delete_challenge, list_all_challenges, update_challenge, count_participants, list_participants
 )
-from backend.config.db import db
-from backend.models.challenge import Challenge  
-from backend.models.challenge_participants import ChallengeParticipant 
-from sqlalchemy import and_, or_
-from datetime import timezone
+from backend.models.challenge import Challenge  # ← LÄGG TILL DENNA IMPORT
+from backend.models.challenge_participants import ChallengeParticipant  # ← LÄGG TILL DENNA IMPORT
 
 challenge_routes = Blueprint("challenge_routes", __name__)
 
@@ -145,82 +142,45 @@ def route_get_invites():
 # -----------------------------------------------------------
 # Hämta användares utmaningar
 # -----------------------------------------------------------
-from sqlalchemy import and_, or_
-from flask import jsonify
-
 @challenge_routes.get("/users/<int:user_id>/challenges")
 @jwt_required()
 def route_get_user_challenges(user_id):
     """
-    Returnerar alla utmaningar där användaren är värd eller deltagare.
-    Inkluderar ChallengeParticipant-status/resultat för just den användaren.
+    Hämta alla utmaningar för en specifik användare
     """
     try:
-        # Outer join så att vi får med värdskap OCH (om finns) raden i participation-tabellen
-        rows = (
-            db.session.query(Challenge, ChallengeParticipant)
-            .outerjoin(
-                ChallengeParticipant,
-                and_(
-                    ChallengeParticipant.challenge_id == Challenge.id,
-                    ChallengeParticipant.user_id == user_id,
-                )
-            )
-            .filter(
-                or_(
-                    Challenge.host_id == user_id,            # användaren är värd
-                    ChallengeParticipant.user_id == user_id  # användaren deltar
-                )
-            )
-            .all()
-        )
-
-        # Deduplicera per challenge_id (om man råkar vara både värd & deltagare)
-        by_id = {}
-        for ch, cp in rows:
-            is_host = (ch.host_id == user_id)
-
-            # Visningsstatus: basera i första hand på participation/resultat
-            if cp and cp.result == "done":
-                display_status = "done"
-            elif cp and cp.result == "failed":
-                display_status = "failed"
-            elif cp and cp.status:
-                display_status = cp.status
-            else:
-                # fallback om ni har ett statusfält på Challenge; annars "active"
-                display_status = getattr(ch, "status", None) or "active"
-
-            payload = {
-                "id": ch.id,
-                "title": ch.title,
-                "description": ch.description,
-                "host_id": ch.host_id,
-                "host_username": ch.host.username if hasattr(ch, "host") else None,
-                "is_host": is_host,
-                "status": display_status,  # <- frontenden använder labelFor(row)
-
-                # Datum – skydda mot None
-                "start_at": ch.start_at.isoformat() if getattr(ch, "start_at", None) else None,
-                "deadline_at": ch.deadline_at.isoformat() if getattr(ch, "deadline_at", None) else None,
-                "completed_at": ch.completed_at.isoformat() if getattr(ch, "completed_at", None) else None,
-
-                # Assoc-data (kan vara None om man bara är värd)
-                "participant_status": cp.status if cp else None,
-                "participant_result": cp.result if cp else None,
-                "participant_completed_at": cp.completed_at.isoformat() if (cp and cp.completed_at) else None,
-
-                # Poäng – om ni har fält
-                "score": getattr(ch, "score", None),
-            }
-
-            # Om vi redan har en rad för samma challenge: föredra den som har cp-data
-            if ch.id not in by_id or (cp and by_id[ch.id].get("participant_result") is None):
-                by_id[ch.id] = payload
-
-        return jsonify({"challenges": list(by_id.values())}), 200
-
+        # Hämta utmaningar där användaren är värd
+        hosted_challenges = Challenge.query.filter_by(host_id=user_id).all()
+        
+        # Hämta utmaningar där användaren deltar
+        participant_challenges = Challenge.query.join(
+            ChallengeParticipant
+        ).filter(
+            ChallengeParticipant.user_id == user_id
+        ).all()
+        
+        # Kombinera och ta bort dubletter
+        all_challenges = list(set(hosted_challenges + participant_challenges))
+        
+        challenges_data = []
+        for challenge in all_challenges:
+            challenges_data.append({
+                'id': challenge.id,
+                'title': challenge.title,
+                'description': challenge.description,
+                'status': 'active' if challenge.score is None else 'completed',
+                'start_at': challenge.start_at.isoformat() if challenge.start_at else None,
+                'deadline_at': challenge.deadline_at.isoformat() if challenge.deadline_at else None,
+                'host_id': challenge.host_id,
+                'host_username': challenge.host.username,
+                'is_host': challenge.host_id == user_id,
+                'score': challenge.score,
+                'completed_at': challenge.completed_at.isoformat() if challenge.completed_at else None
+            })
+        
+        return jsonify({
+            "challenges": challenges_data
+        }), 200
+        
     except Exception as e:
-        # Hjälp vid debug
-        print("route_get_user_challenges error:", e)
         return jsonify({"error": str(e)}), 500
