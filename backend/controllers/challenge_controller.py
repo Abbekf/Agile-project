@@ -202,11 +202,6 @@ def leave_challenge(challenge_id, user_id):
 
 
 def complete_challenge(challenge_id, user_id):
-    """
-    Markera användarens eget deltagande som 'done'.
-    Endast deltagare med status 'joined' kan göra detta.
-    """
-    # Hämta deltagaren i challenge
     participant = ChallengeParticipant.query.filter_by(
         challenge_id=challenge_id,
         user_id=user_id,
@@ -221,6 +216,15 @@ def complete_challenge(challenge_id, user_id):
 
     participant.result = "done"
     participant.completed_at = datetime.now(timezone.utc)
+
+    # =============================
+    # Poänglogik
+    # =============================
+    challenge = Challenge.query.get(challenge_id)
+    if challenge.score is None:
+        challenge.score = random.randint(5, 50)  # slumpmässig poäng för challenge
+    participant.score = challenge.score  # sätt samma poäng för deltagaren
+
     db.session.commit()
 
     return {
@@ -230,9 +234,11 @@ def complete_challenge(challenge_id, user_id):
             "challenge_id": participant.challenge_id,
             "status": participant.status,
             "result": participant.result,
+            "score": participant.score,
             "completed_at": participant.completed_at.isoformat()
         }
     }, 200
+
 
 def mark_did_not_pass(challenge_id, user_id):
     """

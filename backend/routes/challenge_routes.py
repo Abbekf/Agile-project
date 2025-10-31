@@ -12,8 +12,8 @@ from backend.controllers.challenge_controller import (
     get_challenge, complete_participation, mark_did_not_pass,
     delete_challenge, list_all_challenges, update_challenge, count_participants, list_participants
 )
-from backend.models.challenge import Challenge  # ← LÄGG TILL DENNA IMPORT
-from backend.models.challenge_participants import ChallengeParticipant  # ← LÄGG TILL DENNA IMPORT
+from backend.models.challenge import Challenge
+from backend.models.challenge_participants import ChallengeParticipant
 
 challenge_routes = Blueprint("challenge_routes", __name__)
 
@@ -28,9 +28,57 @@ def route_create_challenge():
 @challenge_routes.get("/challenges")
 @jwt_required()
 def route_list_challenges():
-    user_id = get_current_user_id()
-    result, status = list_user_challenges(user_id)
-    return jsonify(result), status
+    """
+    Returnerar alla challenges för inloggad användare med KORREKT score
+    """
+    try:
+        user_id = get_current_user_id()
+        
+        # Hämta utmaningar där användaren är värd
+        hosted_challenges = Challenge.query.filter_by(host_id=user_id).all()
+        
+        # Hämta utmaningar där användaren deltar
+        participant_challenges = Challenge.query.join(
+            ChallengeParticipant
+        ).filter(
+            ChallengeParticipant.user_id == user_id
+        ).all()
+        
+        # Kombinera och ta bort dubletter
+        all_challenges = list(set(hosted_challenges + participant_challenges))
+        
+        challenges_data = []
+        for challenge in all_challenges:
+            # Hämta alla participants för denna challenge
+            participants = ChallengeParticipant.query.filter_by(
+                challenge_id=challenge.id
+            ).all()
+            
+            challenges_data.append({
+                'id': challenge.id,
+                'title': challenge.title,
+                'description': challenge.description,
+                'start_at': challenge.start_at.isoformat() if challenge.start_at else None,
+                'deadline_at': challenge.deadline_at.isoformat() if challenge.deadline_at else None,
+                'host': {
+                    'id': challenge.host.id,
+                    'username': challenge.host.username,
+                    'email': challenge.host.email
+                },
+                'participants': [{
+                    'id': p.user.id,
+                    'username': p.user.username,
+                    'email': p.user.email,
+                    'status': p.status,
+                    'result': p.result,
+                    'score': challenge.score  # ANVÄND challenge.score här
+                } for p in participants]
+            })
+        
+        return jsonify(challenges_data), 200
+        
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 @challenge_routes.post("/<int:challenge_id>/join")
 @jwt_required()
@@ -62,7 +110,6 @@ def mark_did_not_pass_route(challenge_id):
     user_id = get_current_user_id()
     result, status_code = mark_did_not_pass(challenge_id, user_id)
     return jsonify(result), status_code
-
 
 @challenge_routes.get("/<int:challenge_id>")
 @jwt_required()
@@ -116,9 +163,7 @@ def route_count_participants(challenge_id):
 def route_list_participants(challenge_id):
     result, status = list_participants(challenge_id)
     return jsonify(result), status
-# -----------------------------------------------------------
-# Hämta inbjudningar för inloggad användare
-# -----------------------------------------------------------
+
 @challenge_routes.route("/invites/me", methods=["GET", "OPTIONS"])
 @jwt_required()
 def route_get_invites():
@@ -126,22 +171,16 @@ def route_get_invites():
     Hämta inbjudningar för inloggad användare
     """
     if request.method == "OPTIONS":
-        # Returnera tomt svar för preflight request
         return jsonify({}), 200
     
     try:
         user_id = get_current_user_id()
-        
-        # Temporärt - returnera tom lista
-        # Senare kan du implementera riktig inbjudningslogik här
         print(f"Hämtar inbjudningar för användare {user_id}")
         return jsonify([]), 200
         
     except Exception as e:
         return jsonify({"error": str(e)}), 500
-# -----------------------------------------------------------
-# Hämta användares utmaningar
-# -----------------------------------------------------------
+
 @challenge_routes.get("/users/<int:user_id>/challenges")
 @jwt_required()
 def route_get_user_challenges(user_id):
