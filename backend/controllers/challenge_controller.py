@@ -220,6 +220,7 @@ def complete_challenge(challenge_id, user_id):
         return {"message": "Already completed"}, 200
 
     participant.result = "done"
+    participant.status = "done"
     participant.completed_at = datetime.now(timezone.utc)
     db.session.commit()
 
