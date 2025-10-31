@@ -57,6 +57,11 @@ def create_app():
         app.logger.error("🔥 Unhandled error: %s", str(e))
         traceback.print_exc()
         return {"message": "Server error"}, 500
+    
+    @app.route("/healthz")
+    def healthz():
+        return {"status": "ok"}, 200
+
 
     @app.route('/')
     def landing_page():
