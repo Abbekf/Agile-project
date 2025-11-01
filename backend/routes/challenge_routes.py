@@ -20,6 +20,20 @@ from datetime import timezone
 
 challenge_routes = Blueprint("challenge_routes", __name__)
 
+import hashlib, random
+
+def _rng_points_for_participation(challenge_id: int, user_id: int, low: int = 5, high: int = 20) -> int:
+    """
+    Deterministisk RNG: samma poäng för samma (challenge_id, user_id).
+    Ingen DB-lagring krävs.
+    """
+    seed_str = f"{challenge_id}:{user_id}"
+    h = hashlib.sha256(seed_str.encode("utf-8")).hexdigest()
+    seed = int(h[:16], 16)  # använd en bit av hashen som seed
+    rng = random.Random(seed)
+    return rng.randint(low, high)
+
+
 @challenge_routes.post("/challenges")
 @jwt_required()
 def route_create_challenge():
@@ -183,13 +197,20 @@ def route_get_user_challenges(user_id):
             # Visningsstatus: basera i första hand på participation/resultat
             if cp and cp.result == "done":
                 display_status = "done"
-            elif cp and cp.result == "failed":
-                display_status = "failed"
+            elif cp and cp.result == "did_not_pass":
+                display_status = "did_not_pass"
             elif cp and cp.status:
                 display_status = cp.status
             else:
                 # fallback om ni har ett statusfält på Challenge; annars "active"
                 display_status = getattr(ch, "status", None) or "active"
+
+            # --- Poänglogik per person 
+            if cp and cp.result == "done":
+                user_points = _rng_points_for_participation(ch.id, user_id)
+            else:
+                user_points = 0  # eller None om du vill visa '-' i frontend
+            # --- slut poänglogik ---
 
             payload = {
                 "id": ch.id,
@@ -211,7 +232,8 @@ def route_get_user_challenges(user_id):
                 "participant_completed_at": cp.completed_at.isoformat() if (cp and cp.completed_at) else None,
 
                 # Poäng – om ni har fält
-                "score": getattr(ch, "score", None),
+                "score": user_points,
+
             }
 
             # Om vi redan har en rad för samma challenge: föredra den som har cp-data
