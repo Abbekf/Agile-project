@@ -22,7 +22,7 @@ challenge_routes = Blueprint("challenge_routes", __name__)
 
 import hashlib, random
 
-def _rng_points_for_participation(challenge_id: int, user_id: int, low: int = 5, high: int = 20) -> int:
+def _rng_points_for_participation(challenge_id: int, user_id: int, low: int = 1, high: int = 20) -> int:
     """
     Deterministisk RNG: samma poäng för samma (challenge_id, user_id).
     Ingen DB-lagring krävs.
@@ -246,3 +246,44 @@ def route_get_user_challenges(user_id):
         # Hjälp vid debug
         print("route_get_user_challenges error:", e)
         return jsonify({"error": str(e)}), 500
+
+from sqlalchemy import or_
+
+@challenge_routes.get("/leaderboard/top5")
+@jwt_required()
+def route_leaderboard_top5():
+    from backend.models.user import User
+    from backend.models.challenge_participants import ChallengeParticipant
+    from backend.config.db import db
+
+    # Hämta alla participation som är klara (stöd för både 'result' och 'status')
+    rows = (
+        db.session.query(ChallengeParticipant)
+        .filter(
+            or_(
+                ChallengeParticipant.result == "done",
+                ChallengeParticipant.status == "done",
+            )
+        )
+        .all()
+    )
+
+    totals = {}
+    for cp in rows:
+        pts = _rng_points_for_participation(cp.challenge_id, cp.user_id)  # 1–50 hos dig
+        totals[cp.user_id] = totals.get(cp.user_id, 0) + pts
+
+    user_ids = list(totals.keys())
+    if not user_ids:
+        return jsonify({"top": []}), 200
+
+    users = User.query.filter(User.id.in_(user_ids)).all()
+    name_by_id = {u.id: getattr(u, "username", f"user-{u.id}") for u in users}
+
+    top = sorted(
+        ({"username": name_by_id.get(uid, str(uid)), "points": pts}
+        for uid, pts in totals.items()),
+        key=lambda x: x["points"], reverse=True
+    )[:5]
+
+    return jsonify({"top": top}), 200
