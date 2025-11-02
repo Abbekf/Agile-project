@@ -380,19 +380,25 @@ def complete_participation(challenge_id, user_id):
     }, 200
 
 def list_participants(challenge_id):
+    """
+    Returnerar alla deltagare som gått med i challengen,
+    exkluderar endast de som lämnat ('left') och exkluderar värden (host).
+    """
     challenge = Challenge.query.get(challenge_id)
     if not challenge:
         return {"error": "Challenge not found"}, 404
 
-    # Endast deltagare med status "joined"
+    host_id = challenge.host_id
+
     participants = [
         {
             "id": p.user.id,
             "username": getattr(p.user, "username", None),
-            "status": p.status
+            "status": p.status,
+            "result": p.result
         }
         for p in challenge.participants
-        if p.status == "joined"  # <--- filtrerar här
+        if p.status != "left" and p.user_id != host_id  # ⬅ exkludera 'left' och värden
     ]
 
     return {
@@ -403,14 +409,17 @@ def list_participants(challenge_id):
 
 
 def count_participants(challenge_id):
+    """
+    Räknar deltagare som inte lämnat ('left') och exkluderar värden (host).
+    """
     challenge = Challenge.query.get(challenge_id)
     if not challenge:
         return {"error": "Challenge not found"}, 404
 
-    # Räknar endast deltagare med status "joined"
-    total = ChallengeParticipant.query.filter_by(
-        challenge_id=challenge_id,
-        status="joined"
+    total = ChallengeParticipant.query.filter(
+        ChallengeParticipant.challenge_id == challenge_id,
+        ChallengeParticipant.status != "left",
+        ChallengeParticipant.user_id != challenge.host_id   # ⬅ exkludera host
     ).count()
 
     return {"challenge_id": challenge_id, "total_participants": total}, 200
