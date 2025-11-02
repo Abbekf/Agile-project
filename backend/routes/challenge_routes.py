@@ -20,18 +20,22 @@ from datetime import timezone
 
 challenge_routes = Blueprint("challenge_routes", __name__)
 
-import hashlib, random
+import os, hashlib, random
 
-def _rng_points_for_participation(challenge_id: int, user_id: int, low: int = 1, high: int = 20) -> int:
+_SALT = os.getenv("CHALLENGE_POINTS_SALT", "static-salt-change-me")
+
+def _rng_points_for_challenge(challenge_id: int, low: int = 1, high: int = 50) -> int:
     """
-    Deterministisk RNG: samma poäng för samma (challenge_id, user_id).
+    Deterministic RNG per challenge:
+    Alla som klarar samma challenge får samma poäng.
     Ingen DB-lagring krävs.
     """
-    seed_str = f"{challenge_id}:{user_id}"
+    seed_str = f"{_SALT}:{challenge_id}"
     h = hashlib.sha256(seed_str.encode("utf-8")).hexdigest()
-    seed = int(h[:16], 16)  # använd en bit av hashen som seed
+    seed = int(h[:16], 16)
     rng = random.Random(seed)
     return rng.randint(low, high)
+
 
 
 @challenge_routes.post("/challenges")
@@ -207,7 +211,7 @@ def route_get_user_challenges(user_id):
 
             # --- Poänglogik per person 
             if cp and cp.result == "done":
-                user_points = _rng_points_for_participation(ch.id, user_id)
+                user_points = _rng_points_for_challenge(ch.id)
             else:
                 user_points = 0  # eller None om du vill visa '-' i frontend
             # --- slut poänglogik ---
@@ -270,7 +274,7 @@ def route_leaderboard_top5():
 
     totals = {}
     for cp in rows:
-        pts = _rng_points_for_participation(cp.challenge_id, cp.user_id)  # 1–50 hos dig
+        pts = _rng_points_for_challenge(cp.challenge_id)
         totals[cp.user_id] = totals.get(cp.user_id, 0) + pts
 
     user_ids = list(totals.keys())
