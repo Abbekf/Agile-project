@@ -16,11 +16,9 @@ from backend.config.db import db
 from backend.models.challenge import Challenge  
 from backend.models.challenge_participants import ChallengeParticipant 
 from sqlalchemy import and_, or_
-from datetime import timezone
+import os, hashlib, random
 
 challenge_routes = Blueprint("challenge_routes", __name__)
-
-import os, hashlib, random
 
 _SALT = os.getenv("CHALLENGE_POINTS_SALT", "static-salt-change-me")
 
@@ -37,7 +35,9 @@ def _rng_points_for_challenge(challenge_id: int, low: int = 1, high: int = 50) -
     return rng.randint(low, high)
 
 
-
+# -----------------------------
+# Challenge CRUD & actions
+# -----------------------------
 @challenge_routes.post("/challenges")
 @jwt_required()
 def route_create_challenge():
@@ -51,6 +51,13 @@ def route_create_challenge():
 def route_list_challenges():
     user_id = get_current_user_id()
     result, status = list_user_challenges(user_id)
+    # Lägg till poäng per deltagare
+    for ch in result:
+        for p in ch.get("participants", []):
+            if p.get("result") == "done":
+                p["score"] = _rng_points_for_challenge(ch["id"])
+            else:
+                p["score"] = 0
     return jsonify(result), status
 
 @challenge_routes.post("/<int:challenge_id>/join")
@@ -77,13 +84,9 @@ def route_complete_challenge(challenge_id):
 @challenge_routes.route("/<int:challenge_id>/did_not_pass", methods=["PATCH"])
 @jwt_required()
 def mark_did_not_pass_route(challenge_id):
-    """
-    Endpoint för att markera deltagarens resultat som 'did_not_pass'.
-    """
     user_id = get_current_user_id()
     result, status_code = mark_did_not_pass(challenge_id, user_id)
     return jsonify(result), status_code
-
 
 @challenge_routes.get("/<int:challenge_id>")
 @jwt_required()
@@ -102,18 +105,12 @@ def route_delete_challenge(challenge_id):
 @challenge_routes.get("/all")
 @jwt_required()
 def route_list_all_challenges():
-    """
-    Returnerar alla challenges (host + alla andra)
-    """
     result, status = list_all_challenges()
     return jsonify(result), status
 
 @challenge_routes.patch("/<int:challenge_id>")
 @jwt_required()
 def route_update_challenge(challenge_id):
-    """
-    Uppdatera challenge (endast host kan uppdatera)
-    """
     user_id = get_current_user_id()
     data = request.get_json(silent=True) or {}
     result, status = update_challenge(challenge_id, user_id, data)
@@ -137,44 +134,28 @@ def route_count_participants(challenge_id):
 def route_list_participants(challenge_id):
     result, status = list_participants(challenge_id)
     return jsonify(result), status
-# -----------------------------------------------------------
-# Hämta inbjudningar för inloggad användare
-# -----------------------------------------------------------
+
+# -----------------------------
+# Invitations
+# -----------------------------
 @challenge_routes.route("/invites/me", methods=["GET", "OPTIONS"])
 @jwt_required()
 def route_get_invites():
-    """
-    Hämta inbjudningar för inloggad användare
-    """
     if request.method == "OPTIONS":
-        # Returnera tomt svar för preflight request
         return jsonify({}), 200
-    
     try:
         user_id = get_current_user_id()
-        
-        # Temporärt - returnera tom lista
-        # Senare kan du implementera riktig inbjudningslogik här
-        print(f"Hämtar inbjudningar för användare {user_id}")
         return jsonify([]), 200
-        
     except Exception as e:
         return jsonify({"error": str(e)}), 500
-# -----------------------------------------------------------
-# Hämta användares utmaningar
-# -----------------------------------------------------------
-from sqlalchemy import and_, or_
-from flask import jsonify
 
+# -----------------------------
+# User-specific challenges
+# -----------------------------
 @challenge_routes.get("/users/<int:user_id>/challenges")
 @jwt_required()
 def route_get_user_challenges(user_id):
-    """
-    Returnerar alla utmaningar där användaren är värd eller deltagare.
-    Inkluderar ChallengeParticipant-status/resultat för just den användaren.
-    """
     try:
-        # Outer join så att vi får med värdskap OCH (om finns) raden i participation-tabellen
         rows = (
             db.session.query(Challenge, ChallengeParticipant)
             .outerjoin(
@@ -186,35 +167,28 @@ def route_get_user_challenges(user_id):
             )
             .filter(
                 or_(
-                    Challenge.host_id == user_id,            # användaren är värd
-                    ChallengeParticipant.user_id == user_id  # användaren deltar
+                    Challenge.host_id == user_id,
+                    ChallengeParticipant.user_id == user_id
                 )
             )
             .all()
         )
 
-        # Deduplicera per challenge_id (om man råkar vara både värd & deltagare)
         by_id = {}
         for ch, cp in rows:
             is_host = (ch.host_id == user_id)
-
-            # Visningsstatus: basera i första hand på participation/resultat
             if cp and cp.result == "done":
                 display_status = "done"
+                user_points = _rng_points_for_challenge(ch.id)
             elif cp and cp.result == "did_not_pass":
                 display_status = "did_not_pass"
+                user_points = 0
             elif cp and cp.status:
                 display_status = cp.status
+                user_points = 0
             else:
-                # fallback om ni har ett statusfält på Challenge; annars "active"
-                display_status = getattr(ch, "status", None) or "active"
-
-            # --- Poänglogik per person 
-            if cp and cp.result == "done":
-                user_points = _rng_points_for_challenge(ch.id)
-            else:
-                user_points = 0  # eller None om du vill visa '-' i frontend
-            # --- slut poänglogik ---
+                display_status = getattr(ch, "status", "active")
+                user_points = 0
 
             payload = {
                 "id": ch.id,
@@ -223,70 +197,51 @@ def route_get_user_challenges(user_id):
                 "host_id": ch.host_id,
                 "host_username": ch.host.username if hasattr(ch, "host") else None,
                 "is_host": is_host,
-                "status": display_status,  # <- frontenden använder labelFor(row)
-
-                # Datum – skydda mot None
+                "status": display_status,
                 "start_at": ch.start_at.isoformat() if getattr(ch, "start_at", None) else None,
                 "deadline_at": ch.deadline_at.isoformat() if getattr(ch, "deadline_at", None) else None,
                 "completed_at": ch.completed_at.isoformat() if getattr(ch, "completed_at", None) else None,
-
-                # Assoc-data (kan vara None om man bara är värd)
                 "participant_status": cp.status if cp else None,
                 "participant_result": cp.result if cp else None,
                 "participant_completed_at": cp.completed_at.isoformat() if (cp and cp.completed_at) else None,
-
-                # Poäng – om ni har fält
                 "score": user_points,
-
             }
 
-            # Om vi redan har en rad för samma challenge: föredra den som har cp-data
             if ch.id not in by_id or (cp and by_id[ch.id].get("participant_result") is None):
                 by_id[ch.id] = payload
 
         return jsonify({"challenges": list(by_id.values())}), 200
 
     except Exception as e:
-        # Hjälp vid debug
         print("route_get_user_challenges error:", e)
         return jsonify({"error": str(e)}), 500
 
-from sqlalchemy import or_
-
+# -----------------------------
+# Leaderboard
+# -----------------------------
 @challenge_routes.get("/leaderboard/top5")
 @jwt_required()
 def route_leaderboard_top5():
     from backend.models.user import User
-    from backend.models.challenge_participants import ChallengeParticipant
-    from backend.config.db import db
-
-    # Hämta alla participation som är klara (stöd för både 'result' och 'status')
-    rows = (
-        db.session.query(ChallengeParticipant)
-        .filter(
-            or_(
-                ChallengeParticipant.result == "done",
-                ChallengeParticipant.status == "done",
-            )
+    rows = db.session.query(ChallengeParticipant).filter(
+        or_(
+            ChallengeParticipant.result == "done",
+            ChallengeParticipant.status == "done",
         )
-        .all()
-    )
+    ).all()
 
     totals = {}
     for cp in rows:
-        pts = _rng_points_for_challenge(cp.challenge_id)
-        totals[cp.user_id] = totals.get(cp.user_id, 0) + pts
+        totals[cp.user_id] = totals.get(cp.user_id, 0) + _rng_points_for_challenge(cp.challenge_id)
 
-    user_ids = list(totals.keys())
-    if not user_ids:
+    if not totals:
         return jsonify({"top": []}), 200
 
-    users = User.query.filter(User.id.in_(user_ids)).all()
+    users = User.query.filter(User.id.in_(totals.keys())).all()
     name_by_id = {u.id: getattr(u, "username", f"user-{u.id}") for u in users}
 
     top = sorted(
-        ({"username": name_by_id.get(uid, str(uid)), "points": pts}
-        for uid, pts in totals.items()),
+        ({"username": name_by_id.get(uid, str(uid)), "points": pts} for uid, pts in totals.items()),
         key=lambda x: x["points"], reverse=True
     )[:5]
 
