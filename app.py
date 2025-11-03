@@ -9,6 +9,8 @@ from backend.routes.auth_routes import auth_routes
 from backend.routes.avatar_routes import avatar_routes
 from backend.routes.challenge_routes import challenge_routes
 from backend.config.db import init_db
+from backend.routes.user_routes import user_bp
+
 
 # Ladda miljövariabler från .env
 load_dotenv()
@@ -46,6 +48,7 @@ def create_app():
     app.register_blueprint(auth_routes, url_prefix='/api/auth')
     app.register_blueprint(avatar_routes, url_prefix='/api/avatar')
     app.register_blueprint(challenge_routes, url_prefix='/api/challenge')
+    app.register_blueprint(user_bp)
 
     @app.route('/')
     def landing_page():

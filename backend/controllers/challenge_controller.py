@@ -202,6 +202,11 @@ def leave_challenge(challenge_id, user_id):
 
 
 def complete_challenge(challenge_id, user_id):
+    """
+    Markera användarens eget deltagande som 'done'.
+    Endast deltagare med status 'joined' kan göra detta.
+    """
+    # Hämta deltagaren i challenge
     participant = ChallengeParticipant.query.filter_by(
         challenge_id=challenge_id,
         user_id=user_id,
@@ -215,16 +220,8 @@ def complete_challenge(challenge_id, user_id):
         return {"message": "Already completed"}, 200
 
     participant.result = "done"
+    participant.status = "done"
     participant.completed_at = datetime.now(timezone.utc)
-
-    # =============================
-    # Poänglogik
-    # =============================
-    challenge = Challenge.query.get(challenge_id)
-    if challenge.score is None:
-        challenge.score = random.randint(5, 50)  # slumpmässig poäng för challenge
-    participant.score = challenge.score  # sätt samma poäng för deltagaren
-
     db.session.commit()
 
     return {
@@ -234,11 +231,9 @@ def complete_challenge(challenge_id, user_id):
             "challenge_id": participant.challenge_id,
             "status": participant.status,
             "result": participant.result,
-            "score": participant.score,
             "completed_at": participant.completed_at.isoformat()
         }
     }, 200
-
 
 def mark_did_not_pass(challenge_id, user_id):
     """
@@ -385,19 +380,25 @@ def complete_participation(challenge_id, user_id):
     }, 200
 
 def list_participants(challenge_id):
+    """
+    Returnerar alla deltagare som gått med i challengen,
+    exkluderar endast de som lämnat ('left') och exkluderar värden (host).
+    """
     challenge = Challenge.query.get(challenge_id)
     if not challenge:
         return {"error": "Challenge not found"}, 404
 
-    # Endast deltagare med status "joined"
+    host_id = challenge.host_id
+
     participants = [
         {
             "id": p.user.id,
             "username": getattr(p.user, "username", None),
-            "status": p.status
+            "status": p.status,
+            "result": p.result
         }
         for p in challenge.participants
-        if p.status == "joined"  # <--- filtrerar här
+        if p.status != "left" and p.user_id != host_id  # ⬅ exkludera 'left' och värden
     ]
 
     return {
@@ -408,14 +409,17 @@ def list_participants(challenge_id):
 
 
 def count_participants(challenge_id):
+    """
+    Räknar deltagare som inte lämnat ('left') och exkluderar värden (host).
+    """
     challenge = Challenge.query.get(challenge_id)
     if not challenge:
         return {"error": "Challenge not found"}, 404
 
-    # Räknar endast deltagare med status "joined"
-    total = ChallengeParticipant.query.filter_by(
-        challenge_id=challenge_id,
-        status="joined"
+    total = ChallengeParticipant.query.filter(
+        ChallengeParticipant.challenge_id == challenge_id,
+        ChallengeParticipant.status != "left",
+        ChallengeParticipant.user_id != challenge.host_id   # ⬅ exkludera host
     ).count()
 
     return {"challenge_id": challenge_id, "total_participants": total}, 200

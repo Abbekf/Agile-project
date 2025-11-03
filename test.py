@@ -1,10 +1,6 @@
-from app import app
 from backend.config.db import db
-from sqlalchemy import text
+from app import app
 
 with app.app_context():
-    with db.engine.connect() as conn:
-        conn.execute(text("ALTER TABLE challenge_participants ADD COLUMN score INTEGER"))
-        conn.commit()
-
-print("Kolumn 'score' tillagd!")
+    db.create_all()
+    print("✅ Databasen och tabellerna har skapats!")
