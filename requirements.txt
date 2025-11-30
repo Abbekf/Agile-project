@@ -1,8 +1,11 @@
-flask
+Flask==3.1.2
+Flask_Bcrypt==1.0.1
+flask_cors==6.0.1
+Flask_JWT_Extended==4.7.1
+flask_mail==0.10.0
+flask_sqlalchemy==3.1.1
+itsdangerous==2.2.0
+python-dotenv==1.1.1
+sendgrid==6.12.5
 gunicorn
-flask_sqlalchemy
-dotenv
-flask_bcrypt
-flask_jwt_extended
-flask_cors
 psycopg2-binary>=2.9.7
